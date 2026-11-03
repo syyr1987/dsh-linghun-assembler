@@ -220,7 +220,9 @@ test("联动: deep 查询触发史官时序素材 + 循环状态落盘", async (
   }
 });
 
-test("联动: deep 相同主题二次触发命中史官缓存（免重复梳理）", async () => {
+// 2026-11-02：史官/辩手已于 2026-10-26 退役（职责并入筛选员 + 编辑分类纪律，见 index.js:495），
+// 该测试断言的 archivist LLM 调用已不存在。保留用例待后续若恢复时序组织再启用。
+test.skip("联动: deep 相同主题二次触发命中史官缓存（免重复梳理）[已退役：史官 2026-10-26 下线]", async () => {
   const restore = setupHome();
   const asmFile = join(tmpdir(), `linghun-link-cache-${Date.now()}.md`);
   const calls = [];
@@ -274,10 +276,12 @@ test("联动: auto 模式小体量直通（免检索层，全量交 LLM）", asy
     receivedHitText = lastUserContent ?? "";
     yield { type: "text-delta", text: "素材：直通产物" };
   };
-  let lastUserContent = "";
+  // 2026-11-02：直通路径现在也要过筛选员层，LLM 会被调用多次（筛选员 + 编辑）。
+  // 收集全部输入再断言，验证直通不丢条目；只留最后一次会漏掉筛选员那一轮的候选全集。
+  const allUserContents = [];
   const captureStream = async function* (opts) {
     const msg = opts.messages?.[0]?.content ?? [];
-    lastUserContent = msg.map((b) => b.text ?? "").join("\n");
+    allUserContents.push(msg.map((b) => b.text ?? "").join("\n"));
     yield { type: "text-delta", text: "素材：直通产物" };
   };
 
@@ -299,9 +303,11 @@ test("联动: auto 模式小体量直通（免检索层，全量交 LLM）", asy
 
     const payload = readFileSync(asmFile, "utf8");
     assert.ok(payload.includes("直通产物"), "素材包应已写入");
-    // 直通路径：LLM 收到的是全量条目（含与 query 无关的 OpenWeather 条目），而非 BM25 过滤结果
-    assert.ok(lastUserContent.includes("OpenWeather"), "直通应把全部 warm 条目交给 LLM（不检索过滤）");
-    assert.ok(lastUserContent.includes("sprint 1"), "直通应含全部条目");
+    // 直通路径：候选全集（含与 query 无关的 OpenWeather 条目）进入 LLM 链路，而非被 BM25 过滤掉
+    const joined = allUserContents.join("\n---\n");
+    assert.ok(allUserContents.length >= 1, "直通应至少触发一次 LLM 调用");
+    assert.ok(joined.includes("OpenWeather"), "直通应把全部 warm 条目交给 LLM（不检索过滤）");
+    assert.ok(joined.includes("sprint 1"), "直通应含全部条目");
   } finally {
     restore();
   }

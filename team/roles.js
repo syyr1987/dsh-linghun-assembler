@@ -9,10 +9,14 @@
  *   knowledge_update/conflict/timeline/general）。默认走代码启发式（零 LLM 成本），
  *   team.judge.llm=true 时升级为 LLM 判官（输出结构化 JSON）。
  * - 史官 Archivist：deep 模式把时序素材（warm 遗忘梯度 + episodic 归档 + journal 流水）
- *   组织成「来龙去脉」叙事块，保日期保版本。
+ *   组织成「来龙去脉」叙事块，保日期保版本。【2026-10-26 退役：职责并入编辑组装纪律，
+ *   buildSystemPrompt 已含 event_ordering/temporal_reasoning 时序要求；本函数保留仅防外部引用。】
  * - 辩手 Advocate：deep 模式可选，扫描候选条目中的互相矛盾/与问题冲突，输出冲突标注块。
+ *   【2026-10-26 退役：编辑 prompt 第 3 条已要求「⚠️ 冲突：」并列标注；默认关且无杠杆，不再调用。】
  * - 编辑 Editor：每轮收口，把素材（检索命中 + 时序 + 矛盾）组装成「有用素材包」，
  *   比旧版多携带循环上下文（上次判定、反馈统计）——组装决策更贴近记忆使用情况。
+ *   【2026-10-26 分身化：编辑即主智能体分身子智能体（prompt 开头同款），承担输入侧组装；
+ *   判断层由 team/screener.js 筛选员独立承担（默认代码启发式，LLM 可选升级）。】
  */
 import { buildSystemPrompt } from "../assemble.js";
 
@@ -109,6 +113,13 @@ export async function callRoleLlm(llmClient, modelInfo, { system, user, temperat
     temperature,
     maxTokens,
     purpose: PURPOSE,
+    // 角色子智能体不需要工具：显式清空 tools，避免 llm client 把 session 历史里的
+    // 工具声明合并进来（projectToolUpdates 会从 history 投影），导致模型输出 DSML
+    // 工具调用块而非 JSON（LoCoMo dsh 重测 2026-10-29 发现：锚点判定 fallback）。
+    // 注意：tools: [] 在 in-history 模式下会被忽略，必须同时清空 toolHistory，
+    // 否则 llm client 仍从 session 工具历史投影声明。
+    tools: [],
+    toolHistory: { tools: [], updates: [] },
   })) {
     if (chunk.type === "text-delta") text += chunk.text;
   }
@@ -165,6 +176,65 @@ export async function judgeWithLlm(llmClient, modelInfo, question, cycle, opts =
     query: String(j.query ?? question ?? ""),
     reason: String(j.reason ?? "").slice(0, 200),
     by: "llm",
+  };
+}
+
+// ---- 组装者：语义锚点判定（v053 定版迁移，2026-10-28）----
+// 对应 LoCoMo-Plus v053 实验的 semantic_judge：
+//   候选池（关键词命中）→ LLM 语义判定「哪条候选是最近消息最直接相关的记忆锚点」→ 单源限长收敛。
+// 核心认知：最近消息可能是对很久以前某段记忆的改写/转述/变体提问，关键词命中 ≠ 语义相关；
+//   必须先判单源锚点再限长，避免多源候选整体压缩造成的噪声稀释（v049 5/16 教训）。
+
+export function anchorJudgeSystemPrompt() {
+  return (
+    "你是主智能体（认知主体）的记忆组装分身，运行在主智能体的认知架构内。\n" +
+    "- 主智能体是收口者：大模型供直觉，主智能体做评估、筛选、收口；你负责输入侧的语义锚点判定，不替主智能体做最终判断与回答。\n" +
+    "- 边界纪律（继承主智能体）：实事求是，先查证再下结论；不确定就标注不确定，不编造；不擅自裁决矛盾。\n" +
+    "\n" +
+    "本次调用没有任何工具可用。严禁输出任何工具调用标记（严禁 DSML calls/invoke、严禁 <tool_call>）。只输出纯 JSON。\n" +
+    "你的功能（组装者语义判定）：最近消息可能是对很久以前某段记忆的改写/转述/变体提问，关键词命中 ≠ 语义相关。\n" +
+    "从候选记忆条目中判定：哪条候选是最近消息最直接相关的记忆锚点（主智能体回答时的主要来源，不是唯一来源）。\n" +
+    "要求：\n" +
+    "1. 只输出 JSON：{\"anchor\": 候选编号或 null, \"anchor_ids\": [候选编号...], \"reason\": \"一句话理由\"}\n" +
+    "2. anchor 是主锚点；anchor_ids 可含关键补充条目（最多 4 条）：与 anchor 同源的细节补充，或与最近消息语义相关的更早历史候选——最近消息常是对历史共享记忆的转述/提问，此时历史候选必须纳入，不得排除；\n" +
+    "3. 语义相关优先于关键词命中：改写句的字面词可能完全不同，但语义指向同一段记忆；\n" +
+    "4. 候选可能是最近消息在记忆中的原文出处或高度同义转述：若某候选与最近消息内容一致/直接对应（同一句话的原文记录、同一事件、同一主题的原文单元），必须锚定它，不得判 null；但锚定 cue 同源条目后，仍须继续判定是否存在更早的相关历史候选（共享记忆），相关则列入 anchor_ids；不得因 cue 同源而排除历史候选；\n" +
+    "5. 只有所有候选都与最近消息无实质语义关联时才输出 null（不要瞎猜，宁缺毋滥）；\n" +
+    "6. reason 简短且不含引号（必须引用原句时用中文「」），确保输出是严格合法 JSON。"
+  );
+}
+
+export async function anchorJudgeWithLlm(llmClient, modelInfo, cue, candidatesText, opts = {}) {
+  const user =
+    `最近消息（可能为改写/转述/变体提问）：\n${String(cue ?? "")}\n\n` +
+    `候选记忆条目（编号展示）：\n${String(candidatesText ?? "").slice(0, 6000)}`;
+  const out = await callRoleLlm(llmClient, modelInfo, {
+    system: anchorJudgeSystemPrompt(),
+    user,
+    temperature: 0,
+    maxTokens: opts.maxTokens ?? 400,
+  });
+  const j = extractJson(out);
+  const anchor = j.anchor != null ? String(j.anchor) : null;
+  const anchorIds = Array.isArray(j.anchor_ids)
+    ? j.anchor_ids.map(String).filter((s) => s !== anchor).slice(0, 4)
+    : [];
+  return {
+    anchor,
+    anchorIds,
+    reason: String(j.reason ?? "").slice(0, 200),
+    by: "llm",
+  };
+}
+
+/** 组装锚点收敛（代码降级）：候选弱信号时取 top-1，作为 LLM 判定失败的兜底。 */
+export function anchorFallback(candidates, opts = {}) {
+  const pick = candidates[0] ?? null;
+  return {
+    anchor: pick ? pick.id : null,
+    anchorIds: [],
+    reason: "fallback: LLM 判定不可用，取候选 top-1",
+    by: "fallback",
   };
 }
 

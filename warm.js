@@ -1,14 +1,17 @@
 /**
- * 暖态记忆解析：与 linghun-plugin memory.js 的 warm.md 格式对齐。
+ * 暖态记忆解析（v0.1.0 迁移：接入 dsh-hippocampus 公共海马体，去掉自带副本）。
  *
- * 条目格式：
- *   ## <stamp> [<kind>] <confidence>
+ * parseWarm / renderWarmEntries 来自公共包（三方共享单例，签名与 dsh-linghun-memory 一致）：
+ *   ## <stamp> [<kind>] <confidence> [@<subject>]
  *   <正文>
  *   <!-- last_access: <ts> -->
- * confidence 缺省视为 medium；wrong=已翻转事实（注入排除）。
+ * confidence 缺省视为 medium；wrong=已翻转事实（注入排除）；low 渲染带【低置信·需验证】。
+ * loadWorkspaceDocs 是 assembler 特有的领域库扫描（候选源扩展，非海马体记忆巩固核心），保留本地。
  */
+export { parseWarm, renderWarmEntries } from "../dsh-hippocampus/index.js";
+
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, extname, basename, relative } from "node:path";
+import { join, extname } from "node:path";
 
 /** 工作区/领域目录扫描配置：跳过的目录名。 */
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", ".next"]);
@@ -18,33 +21,6 @@ const WS_FILE_MAX_BYTES = 8000;
 const WS_FILE_SKIP_BYTES = 512 * 1024;
 /** 工作区文件总数上限（防超大领域库拖垮检索）。 */
 const WS_FILE_MAX_COUNT = 60;
-
-export function parseWarm(text) {
-  const blocks = String(text ?? "")
-    .split(/\n(?=## )/)
-    .map((b) => b.trim())
-    .filter(Boolean);
-  return blocks.map((block) => {
-    const m = block.match(/<!-- last_access: ([^>]+) -->/);
-    const cm = block.match(/^## .*?\[[a-z_]+\]\s+(high|medium|low|wrong)\s*$/m);
-    return { block, lastAccess: m ? m[1].trim() : null, confidence: cm ? cm[1] : "medium" };
-  });
-}
-
-/** 渲染条目为纯内容（剥 last_access），wrong 默认排除；keepLow 加低置信声明。 */
-export function renderWarmEntries(entries, opts = {}) {
-  return entries
-    .filter((e) => opts.includeWrong === true || e.confidence !== "wrong")
-    .map((e) => {
-      const body = e.block.replace(/\n?<!-- last_access: [^>]+ -->/, "");
-      const tag =
-        opts.keepLow === false || e.confidence !== "low"
-          ? ""
-          : "【低置信·需验证】 ";
-      return `${tag}${body}`;
-    })
-    .join("\n\n---\n\n");
-}
 
 /**
  * 自定义工作区/领域库接入：递归扫描用户指定目录下的 .md 文件，

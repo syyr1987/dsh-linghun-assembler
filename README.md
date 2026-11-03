@@ -1,19 +1,26 @@
 # dsh-linghun-assembler
 
-灵魂的记忆提取侧·**认知循环团队版**：每次用户消息触发「判断 → 捞取 → 组装 → 被判定 → 校准」五步闭环，由角色化子智能体（判官/捞手/史官/辩手/编辑/书记）承载；按当前问题 BM25 检索 + 时序素材 + LLM 组装「有用素材包」，经 linghun 注入通道注入——**记忆按需供给，不再全文倾倒**。
+灵魂的记忆提取侧·**认知循环精简版（v0.4.2+）**：每次用户消息触发「判断 → 捞取 → 筛选 → 组装 → 被判定 → 校准」六步闭环，由**机制层（判官启发式/捞手 BM25/筛选员启发式/书记）+ 一个分身子智能体（筛选员 LLM 判断/编辑组装）**承载；按当前问题 BM25 检索 + 筛选分级 + LLM 组装「有用素材包」，经 linghun 注入通道注入——**记忆按需供给，不再全文倾倒**。
 
 > 组合形态：`dsh-linghun`（注入通道 + 记忆布局） + `dsh-linghun-assembler`（认知循环 + 提取 + 组装）。linghun 保持零 LLM 调用、零改动面；本插件独立版本迭代、独立启停。
 
-## 认知循环团队
+> **v0.4.2 整合语料二次检索（2026-10-26）**：并入原独立插件 `dsh-corpus-search` 的 `corpus_search` 工具（`corpus.js`，原插件已退役），协议升级为 **R-E25 捞手分级候选包版**——捞手只把候选捞出来并标注证据等级（DIRECT/WEAK/MENTION），不做「够不够答」判定、不拒答；证据充分性与拒答决策由收口者根据分级证据自行判断。由此 assembler 成为「捞手」单一入口：**记忆侧 BM25 检索组装 + 语料侧二次检索**都在这里。依赖公共海马体 `dsh-hippocampus`（三方共享单例，warm.js 通过 `../dsh-hippocampus/index.js` 导入，package.json 以 `file:` 依赖声明，打包后由 pnpm store 解析）。
 
-把「提取侧子智能体」升级为 A2A 式记忆团队。DSH 现成的地基（子智能体委派/Agent 句柄/工作区/可视化轨迹）全部拿来用，认知循环语义层自己做——每个角色 = 独立 LLM 调用 + 角色 prompt + 结构化输出，复用会话 llmClient（无自配 key），**不依赖 DSH 实验性 agent-team**。
+> **v0.4.2 角色精简（2026-10-26，主人定）**：筛选员（Screener，git 历史 19df744 捡回）按「主智能体分身子智能体」定位接入——共用记忆和工作区、只做输入侧判断，prompt 注入与史官/编辑同款认知架构段。**史官/辩手角色退役**（职责并入筛选员判断 + 编辑组装纪律：timeline 分类纪律新增、矛盾标注由编辑纪律第 3 条承担）。判官保留代码启发式（路由机制，零 LLM）、书记保留（状态机制）。同时修复历史 bug：编辑分类纪律原只走 `guessCategory` 三种，`event_ordering/preference_following/contradiction_resolution/temporal_reasoning/timeline` 纪律从未生效，现改为传 `judge.strategy`。
+
+> **v0.4.5 语义锚点判定（2026-10-28，v053 迁移落地）**：组装前先对候选池做**单源锚点判定**——LLM 从 top-K 候选里判定「最近消息最直接相关的唯一记忆锚点」，命中后只保留锚点 + 至多 2 条补充 ID，**限长收敛到 1600 字符**再交编辑组装；候选弱信号或 LLM 判定不可用时降级取候选 top-1（`anchorFallback`）。组装素材包顶部标注 `【组装者语义锚点】`（判定锚点 + 理由），收口者按硬锚纪律（linghun-plugin v0.4.8 的 `ANCHOR_DISCIPLINE`）锚定该条、忽略其余候选——**先判单源锚点、再限长、再硬锚**，对应 v053 满分实验（全部 conversation session 判定空间 + 加权 top-3，401/401）。配置：`team.anchor.enabled`（默认开）、`team.anchor.llm`（默认 false = 代码降级 top-1；true 才走 LLM 语义判定）、`team.anchor.topK`（默认 8）。
+
+## 认知循环（精简后）
+
+「提取侧子智能体」内部是**机制层 + 一个分身子智能体**：判断和组装交给分身子智能体（LLM），路由和状态归代码机制（零 LLM 成本）。
 
 ```
 用户消息 → turn/start
   → 反馈采集（上一轮素材包是否被本轮问题命中 → 校准信号）
-  → 判官（Judge）：问题分级 light/medium/deep，决定捞取策略
-  → 捞取（Act）：BM25 + 题型分流；deep 追加时序素材
-  → 组装（Compose）：编辑角色压缩成「有用素材包」
+  → 判官（Judge，代码启发式）：问题分级 light/medium/deep，决定捞取策略
+  → 捞取（Act）：BM25 + 题型分流（代码）
+  → 筛选员（Screener，分身子智能体）：相关/事实/推测/置信度分级，默认代码启发式、LLM 可选，置信度闸门 floor=0.6 兜底
+  → 组装（Compose）：编辑压缩成「有用素材包」（唯一必调 LLM，按 judge.strategy 分类纪律）
   → 被判定（Feedback）：下轮 query 与素材包关键词重叠度判定命中
   → 校准（Calibrate）：书记回写循环状态 cycle.json + 缺口 gaps.md
 ```
@@ -22,12 +29,12 @@
 
 | 角色 | 职责 | 预算纪律 |
 |---|---|---|
-| **判官 Judge** | 问题分级（light/medium/deep）+ 策略选择 | 默认代码启发式（零 LLM）；`judge.llm=true` 才调 LLM |
-| **捞手 Retriever** | BM25 检索 + 题型分流 | light 直通 / medium BM25 / deep BM25+时序 |
-| **史官 Archivist** | deep 时读时序素材（warm 遗忘梯度 + episodic 归档 + journal 流水）梳来龙去脉 | 仅 deep 调用 LLM；失败跳过不阻断 |
-| **辩手 Advocate** | deep 时查矛盾/不一致 | 默认关（`advocate.enabled=true` 开启） |
-| **编辑 Editor** | 压缩成有用素材包（带循环上下文） | 每轮必调（复用 assemble.js 双轨 prompt） |
+| **判官 Judge** | 问题分级（light/medium/deep）+ 策略选择 | 代码启发式（零 LLM）；`judge.llm=true` 才调 LLM |
+| **捞手 Retriever** | BM25 检索 + 题型分流 | light 直通 / medium BM25 / deep BM25 |
+| **筛选员 Screener** | 相关/事实/推测/置信度分级（分身子智能体判断层） | 默认代码启发式（零 LLM）；`screener.llm=true` 升级 LLM；置信度闸门 floor=0.6 |
+| **编辑 Editor** | 压缩成有用素材包（带循环上下文，按 judge.strategy 分类纪律） | 每轮必调（复用 assemble.js 分类 prompt + 新增 timeline 纪律） |
 | **书记 Scribe** | 循环状态落盘 + 缺口回写 | 纯代码零 LLM |
+| ~~史官/辩手~~ | ~~deep 时序组织 / 矛盾扫描~~ | **已退役**（职责并入筛选员 + 编辑纪律；函数保留防外部引用） |
 
 ### 领域模型（子智能体有领域，主智能体共享）
 

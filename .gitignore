@@ -1,3 +1,5 @@
 node_modules/
 *.tgz
 .npmrc
+*.bak_*
+.backup_*/

@@ -2,7 +2,7 @@
  * dsh-linghun-assembler — 本体与知识注入（BEAM 第二轮验证机制回灌）。
  *
  * BEAM 双管齐下 v4 验证有效的两个机制：
- *   1. 记忆本体主题索引优先：ontology.md（warm 按主题桶 LLM 聚合）→ TAG_ALIAS 主题命中
+ *   1. 记忆主题索引优先：ontology.md（warm 按主题桶 LLM 聚合）→ TAG_ALIAS 主题命中
  *      则主题节点优先，BM25 兜底——比纯 BM25 的分散命中更稳（隔离 60 → 本体 70 → v4 85/90）；
  *   2. 知识本体注入：对话外稳定技术知识（版本/索引参数/成本公式）→ K_ALIAS 实体命中
  *      则注入知识节点——救「对话外知识」类题（知识本体救对话外知识是 v4 最终结论之一）。
@@ -60,7 +60,7 @@ export function hitByAlias(query, nodes, aliases = {}) {
   return hits;
 }
 
-/** 读取记忆本体投影（默认 $DSH_HOME/linghun/memory/ontology.md，可配路径）。读不到返回空数组。 */
+/** 读取记忆投影（默认 $DSH_HOME/linghun/memory/ontology.md，可配路径）。读不到返回空数组。 */
 export function loadOntology(file) {
   if (!file) return [];
   try {
@@ -83,7 +83,7 @@ export function loadKnowledge(file) {
   }
 }
 
-/** 规则本体（BEAM 三本体方案·规则本体）：默认 $DSH_HOME/linghun/memory/rules.md
+/** 规则本体（BEAM 两本体方案·规则本体）：默认 $DSH_HOME/linghun/memory/rules.md
  *  （总结经验/长期规则，memory_rules 工具沉淀）。R_ALIAS 规则别名命中 → 注入规则节点。 */
 export function loadRules(file) {
   if (!file) return [];

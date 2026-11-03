@@ -2,8 +2,12 @@
  * dsh-linghun-assembler：灵魂（dsh-linghun）的「提取侧子智能体」组装层插件。
  *
  * 职责：在每次用户消息开始（turn/start）时，从 warm 记忆库按当前问题做
- * BM25 检索（题型分流策略），调会话 LLM 组装「有用素材包」，写入
+ * BM25 检索（题型分流策略 + 筛选员分级），调会话 LLM 组装「有用素材包」，写入
  * linghun 的注入通道（memory.assembler.injectPath / LINGHUN_MEMORY_OVERRIDE）。
+ *
+ * 认知循环（v0.4.2 精简）：判官（启发式路由）→ 捞取（BM25）→ 筛选员
+ * （分身子智能体判断层，默认启发式/可选 LLM）→ 编辑（组装）→ 书记（校准）。
+ * 史官/辩手已退役（职责并入筛选员 + 编辑分类纪律，见 team/roles.js 标注）。
  *
  * 与 dsh-linghun 以插件组合形式使用：本插件负责「提取+组装」，
  * linghun 只保留注入通道（零 LLM 调用、零改动面）。
@@ -23,15 +27,24 @@ import { parseNodes, renderNodes, hitByAlias, loadOntology, loadKnowledge, loadR
 import {
   judgeByHeuristics,
   judgeWithLlm,
-  archivistWithLlm,
-  advocateWithLlm,
   editorWithLlm,
+  anchorJudgeWithLlm,
+  anchorFallback,
 } from "./team/roles.js";
+// 筛选员（分身子智能体判断层，2026-10-26 引入）：BM25 命中后做相关/事实/推测/置信度筛选，
+// 默认代码启发式（零 LLM），可配置升级 LLM 判断；史官/辩手职责已并入（见 team/roles.js 退役标注）。
+import {
+  screenByHeuristics,
+  screenWithLlm,
+  renderScreened,
+  DEFAULT_CONF_FLOOR,
+} from "./team/screener.js";
+// 动作决策（CAAP π_dec，2026-10-30）：组装前先判定本轮该采取哪种动作（六选一），
+// 产出决策记录注入素材包尾部，供主模型按动作组织回答。实证 BOC 16.17 → 18.17。
+import { decideActionWithLlm, renderActionNote } from "./team/action.js";
 import {
   teamDir,
   ensureDomainDirs,
-  findTimelineCache,
-  writeTimelineCache,
   readCycle,
   writeCycle,
   recordTurn,
@@ -40,12 +53,13 @@ import {
   appendGapFile,
   appendJudgeRecord,
   appendEditorBundle,
-  loadTimelineMaterial,
   matchFeedback,
 } from "./team/cycle.js";
+// 语料二次检索工具（R-E25 捞手协议；原独立插件 dsh-corpus-search 已并入，见 corpus.js）
+import corpusPlugin from "./corpus.js";
 
 const name = "linghun-assembler";
-const inject = ["llm"];
+const inject = ["llm", "tools"];
 const NS = "linghun-assembler";
 
 /** 运行时探针（排障用）：追加 JSONL 到系统临时目录（跨平台，Windows 上不再落到盘根 /tmp）。 */
@@ -67,6 +81,17 @@ const DEFAULT_ASM = join("linghun", "memory", "assembled.md");
 
 const Config = z.object({
   enabled: z.boolean().default(true),
+  /** 语料二次检索工具（corpus_search，R-E25 捞手协议；并入自 dsh-corpus-search）。 */
+  corpusSearch: z.object({
+    /** 是否注册 corpus_search 工具：false 则不注册（评测对照时用）。 */
+    enabled: z.boolean().default(true),
+    /** 默认返回条数。 */
+    defaultK: z.number().default(5),
+    /** 证据分级（过滤 not_relevant + 标注 evidence）：默认开（R-E25 定版）。 */
+    gate: z.boolean().default(true),
+    /** 线索（非直接断言）最多摊开几条：v0.4.44 起线索正文进上下文，按 R-522 甜点区截断。 */
+    mSetCap: z.number().default(8),
+  }).default({}),
   /** 运行时探针开关（写 /tmp/asm-probe.jsonl）；稳定期默认关，排障时开 true。 */
   debug: z.boolean().default(false),
   /** warm 记忆库路径；留空用 $DSH_HOME/linghun/memory/warm.md。 */
@@ -87,7 +112,7 @@ const Config = z.object({
     /** 自定义工作区/领域库目录列表：递归扫描其中 .md 作为 warm 之外的额外候选源。
      *  留空=仅 $DSH_HOME/linghun/memory/*（原行为）；配置后领域库参与 BM25 检索与未命中判定。 */
     workspaceDirs: z.array(z.string()).default([]),
-    /** 记忆本体投影（BEAM v4 机制）：ontology.md 主题节点优先命中（TAG_ALIAS），BM25 兜底。
+    /** 记忆投影（BEAM v4 机制）：ontology.md 主题节点优先命中（TAG_ALIAS），BM25 兜底。
      *  留空=按默认路径 $DSH_HOME/linghun/memory/ontology.md 读取；文件不存在时退回纯 BM25。 */
     ontology: z.object({
       /** 本体文件路径；留空用 $DSH_HOME/linghun/memory/ontology.md。 */
@@ -105,7 +130,7 @@ const Config = z.object({
       /** 额外知识目录：扫描其中 .md 作为知识候选（别名命中兜底）。 */
       dirs: z.array(z.string()).default([]),
     }).default({}),
-    /** 规则本体注入（BEAM 三本体方案·规则本体）：总结经验/长期规则（矛盾不硬裁/查证纪律等），
+    /** 规则本体注入（BEAM 两本体方案·规则本体）：总结经验/长期规则（矛盾不硬裁/查证纪律等），
      *  R_ALIAS 规则别名命中 → 注入规则节点。救「判断纪律/长期规则」类题。 */
     rules: z.object({
       /** 规则文件路径；留空用 $DSH_HOME/linghun/memory/rules.md。 */
@@ -130,7 +155,7 @@ const Config = z.object({
   debounceMs: z.number().default(5000),
   /** LLM/检索失败时保留上次素材包（不覆盖、不阻断对话）。 */
   fallbackKeepLast: z.boolean().default(true),
-  /** 认知循环团队（v0.2）：判断→捞取→组装→被判定→校准。 */
+  /** 认知循环（v0.4.2 精简）：判断→捞取→筛选→组装→被判定→校准。 */
   team: z.object({
     /** 团队工作区目录（循环状态 + 缺口）；留空 $DSH_HOME/linghun/team。 */
     cycleDir: z.string().default(""),
@@ -154,9 +179,55 @@ const Config = z.object({
       /** deep 模式启用辩手矛盾扫描（LLM，默认关——编辑 prompt 已含冲突标注要求）。 */
       enabled: z.boolean().default(false),
     }).default({}),
+    /** 筛选器管理员（集合思维工具维护者）：BM25 命中后判「有无断言」→ 归 A/M 集，默认 LLM（2026-10-31 改造）。 */
+    screener: z.object({
+      /** 启用筛选器：true=BM25 命中后走集合判定（归 A/M 集）；false=跳过（原直通编辑）。 */
+      enabled: z.boolean().default(true),
+      /** 用 LLM 判断言（默认 true）：断言判定是语义问题，2-gram 无法区分「提到」与「断言」。
+       *  关闭则 A 集恒空（程序不产 assertion），只适合零成本对照实验。 */
+      llm: z.boolean().default(true),
+      /** 置信度闸门：低于该值强制按推测标注（宁缺毋滥，防推测当事实）。 */
+      floor: z.number().default(DEFAULT_CONF_FLOOR),
+      /** 单轮送判上限：候选超过此数只判前 N 条（成本保护，按 BM25 分数序）。 */
+      maxJudge: z.number().default(30),
+    }).default({}),
     feedback: z.object({
       /** 启发式反馈采集：下一轮消息与素材包关键词重叠度 → 命中/未命中（被判定→校准）。 */
       enabled: z.boolean().default(true),
+    }).default({}),
+    /** 语义锚点判定（v053 定版，2026-10-28）：检索/筛选后、组装前，判定单源锚点并限长收敛，防多源噪声稀释。 */
+    anchor: z.object({
+      /** 启用语义锚点判定：true=候选池先判定锚点（单源）再组装；false=原多源压缩路径。 */
+      enabled: z.boolean().default(true),
+      /** 用 LLM 语义判定锚点（默认 false = 代码降级取候选 top-1）；开启时仍需 team.anchor.enabled=true。 */
+      llm: z.boolean().default(false),
+      /** 锚点判定输入候选数（按 BM25 顺序取前 N，每条限长展示）。 */
+      topK: z.number().default(8),
+      /** 锚点注记风格（2026-10-30，GMB 回归后参数化）：
+       *  - "classic"：单源收敛，「唯一可靠来源，忽略其余候选」。适合检索型任务
+       *    （GroupMemBench 类：答案在语料里，上下文越窄越准）。
+       *  - "recall"：「保留历史共享候选 + 必须召回历史经历」。适合长记忆任务
+       *    （LoCoMo 类：cue 与最近消息同源，强制单源会把更早的历史记忆丢掉）。
+       *  默认 classic——通用链路默认保守，强引导由具体场景显式开启。
+       *  回归实证（10-30 GMB abstention 同 9 题）：recall 3/9 → classic 1/9→ 修正后恢复。 */
+      noteStyle: z.string().default("classic"),
+    }).default({}),
+    /** 动作决策（CAAP π_dec，2026-10-30）：组装前判定本轮动作（commit/conditionalize/clarify/
+     *  verify/defer/reversible_trial），决策块注入素材包尾部供主模型按动作组织回答。
+     *  实证（tangle_probe BOC 三条）：16.17 → 18.17，D5 满分、D1/D4 各 +0.50。
+     *  必须用 LLM——论文已证固定策略（recency/majority/源优先/只问/只条件化/词面检测）全部显著更差，
+     *  所以这里不做代码兜底：LLM 不可用或解析失败就跳过，不猜动作。 */
+    action: z.object({
+      /** 启用动作决策：false 则退回原「检索→筛选→锚点→组装」路径。 */
+      enabled: z.boolean().default(true),
+      /** 决策输入素材上限（字符，取筛选后候选池）。 */
+      materialCap: z.number().default(6000),
+      /** 决策输出 token 上限。 */
+      maxTokens: z.number().default(1500),
+      /** 决策独立成环（2026-10-30 实测后定为默认）：true 时候选只喂决策与锚点，不进素材包正文。
+       *  理由：BOC 三题对照，候选正文注入组 17.50 < 不注入组 18.17/18.50（D3/D4 被长文档盖掉）；
+       *  决策要的是"看宽"（跨时间反复），正文要的是"看准"（主模型按需检索原文）。 */
+      decisionOnly: z.boolean().default(true),
     }).default({}),
   }).default({}),
 }).default({});
@@ -179,8 +250,10 @@ function collectLastUserQuery(session) {
     const ev = events[i];
     if (ev?.type !== "user/message") continue;
     const src = ev.data?.source;
-    // MessageSource.kind 合法枚举：user / plugin / model / tool；runtime-context 不存在。
-    if (src?.kind === "plugin" || src?.kind === "model") continue;
+    // MessageSource.kind 合法枚举：user / plugin / model / tool / runtime-context；
+    // runtime-context 是 harness 注入的运行时快照（文件策略/审批策略/工作目录），
+    // 不是真实用户问题——跳过，防止锚点判定 query 被污染（LoCoMo dsh 重测 2026-10-29 发现）。
+    if (src?.kind === "plugin" || src?.kind === "model" || src?.kind === "runtime-context") continue;
     const blocks = ev.data?.content ?? [];
     const text = blocks
       .filter((b) => b.type === "text" && typeof b.text === "string")
@@ -209,6 +282,11 @@ function apply(ctx, config) {
   PROBE_ENABLED = config.debug !== false;
   probe("apply-enter");
   const appCtx = ctx;
+
+  // 挂载语料二次检索工具（corpus_search）：捞手协议，与记忆检索共用 assembler 单一入口。
+  corpusPlugin.apply(ctx, { corpusSearch: config.corpusSearch }).catch((err) => {
+    console.warn(`[linghun-assembler] corpus_search 工具注册失败: ${err?.message ?? err}`);
+  });
 
   let llmClient = null;
   let pendingSession = null;
@@ -241,10 +319,12 @@ function apply(ctx, config) {
     (cfg().output?.injectPath ?? "").trim() || join(resolveDshHome(), DEFAULT_ASM);
 
   /**
-   * 认知循环主流程（v0.2）：
-   *   判断(Judge) → 捞取(Act) → 组装(Compose) → 被判定(Feedback) → 校准(Calibrate)
-   * 角色：判官（启发式默认 / LLM 可选）、捞手（BM25 代码）、史官（deep 时序组织）、
-   *       辩手（deep 可选矛盾扫描）、编辑（素材包收口）、书记（循环状态+缺口回写）。
+   * 认知循环主流程（v0.4.2 精简版）：
+   *   判断(Judge·启发式) → 捞取(Act·BM25) → 筛选(Screener·分身判断层) →
+   *   组装(Compose·编辑) → 被判定(Feedback) → 校准(Calibrate)
+   * 角色：判官（启发式）、捞手（BM25 代码）、筛选员（分身子智能体判断层，
+   *       默认代码启发式、可选 LLM，置信度闸门兜底）、编辑（素材包收口）、
+   *       书记（循环状态+缺口回写）。史官/辩手已退役。
    */
   const runCognitiveCycle = async (session) => {
     const c = cfg();
@@ -283,10 +363,14 @@ function apply(ctx, config) {
     lastAssembleAt = now;
 
     const warmText = readWarmSafe(warmPath());
-    if (!warmText) return;
+    // 2026-10-30 修：warm 为空时不能直接 return。
+    // 原行为：warm 空 → 跳过组装 → assembled.md 保留上一次内容 → 模型读到陈旧素材。
+    // 实测事故：assembled.md 里留着"本会话无 corpus_search"的过期结论，模型复述后写回
+    // warm，形成污染循环（实测该会话实际有 46 个工具、corpus_search 排第一）。
+    // 改为继续组装：entries=[] → 无候选 → 输出"未判定锚点（宁缺毋滥）"，明确告知无记忆。
 
     try {
-      const entries = parseWarm(warmText);
+      const entries = parseWarm(warmText || "");
       const mode = c.retrieval?.mode ?? "auto";
       const autoThreshold = c.retrieval?.autoThreshold ?? 24;
 
@@ -359,7 +443,14 @@ function apply(ctx, config) {
         hits = candidateDocs.map((d) => d.entry);
       }
 
-      // 记忆本体主题索引优先（BEAM v4）：本体节点命中别名 → 主题节点前置（不参与 BM25 排序）
+      // 2026-10-29：系统元数据过滤（LoCoMo dsh 重测 idx=56 教训）——
+      // feed 阶段 linghun_graph_build 会把重建 summary / runtime context 等系统条目写进 warm，
+      // BM25 命中后混入语义候选池，判官被「记忆图谱统计」污染误判「无相关候选」→ 宁缺毋滥 → 模型编造。
+      const SYS_META_RE =
+        /linghun_graph_build|记忆图谱\s*[|｜]|runtime context|DSH 文件策略|会话工作区|memory_ontology|组装者语义锚点|graph_build/;
+      hits = hits.filter((e) => !SYS_META_RE.test(String(e.block ?? "")));
+
+      // 记忆主题索引优先（BEAM v4）：本体节点命中别名 → 主题节点前置（不参与 BM25 排序）
       const ontologyPath = (c.retrieval?.ontology?.path ?? "").trim() || join(resolveDshHome(), "linghun", "memory", "ontology.md");
       const ontNodes = loadOntology(ontologyPath);
       const ontAliases = c.retrieval?.ontology?.aliases ?? {};
@@ -367,7 +458,7 @@ function apply(ctx, config) {
       let ontologyPart = "";
       if (themeHits.length) {
         const ontText = renderNodes(themeHits);
-        if (ontText.trim()) ontologyPart = `【记忆本体·主题节点（优先）】\n${ontText}`;
+        if (ontText.trim()) ontologyPart = `【记忆·主题节点（优先）】\n${ontText}`;
       }
 
       // 知识本体注入（BEAM v4）：知识实体命中 → 知识节点（对话外稳定技术知识）
@@ -388,7 +479,7 @@ function apply(ctx, config) {
         if (kDoc) knowledgePart = `【知识本体·工作区（对话外补充）】\n## ${kDoc.name}\n${kDoc.text.slice(0, 3000)}`;
       }
 
-      // 规则本体注入（BEAM 三本体方案·规则本体）：规则别名命中 → 规则节点（总结经验/长期规则）
+      // 规则本体注入（BEAM 两本体方案·规则本体）：规则别名命中 → 规则节点（总结经验/长期规则）
       const rulesPath = (c.retrieval?.rules?.path ?? "").trim() || join(resolveDshHome(), "linghun", "memory", "rules.md");
       const rNodes = loadRules(rulesPath);
       const rAliases = c.retrieval?.rules?.aliases ?? {};
@@ -399,42 +490,72 @@ function apply(ctx, config) {
         if (rText.trim()) rulesPart = `【规则本体·长期规则（总结经验）】\n${rText}`;
       }
 
+      // 筛选员（分身子智能体判断层）：对 BM25 命中条目做相关/事实/推测/置信度筛选。
+      // 默认代码启发式（零 LLM）；team.screener.llm=true 时升级 LLM 结构化判断（服务端闸门兜底）。
+      // 史官/辩手已退役（2026-10-26）：时序组织并入 timeline 组装纪律，矛盾标注并入编辑纪律第 3 条。
+      // 2026-10-29 修复：筛选结果同步给语义锚点判定（anchorCands），否则判官仍吃原始 hits——
+      // 原始池混入记忆图谱重建统计等系统元数据，判官被污染后误判「无相关候选」（LoCoMo dsh 重测 idx=56）。
+      let screenedText = "";
+      let anchorCands = [];
+      if (c.team?.screener?.enabled !== false && hits.length) {
+        try {
+          const allCands = hits.map((e, i) => ({ id: i, block: e.block, confidence: e.confidence }));
+          // 成本保护：断言判定要逐条调 LLM，超过上限只判前 N 条（BM25 分数序，靠前的更可能命中）
+          const maxJudge = Math.max(Number(c.team?.screener?.maxJudge) || 30, 1);
+          const cands = allCands.slice(0, maxJudge);
+          const floor = c.team?.screener?.floor ?? DEFAULT_CONF_FLOOR;
+          let verdicts;
+          if (c.team?.screener?.llm !== false) {
+            try {
+              verdicts = await screenWithLlm(llm, lastModel, query, cands, { floor });
+            } catch (err) {
+              console.warn(`[linghun-assembler] LLM 断言判定失败，降级启发式（A 集将为空）: ${err?.message ?? err}`);
+              verdicts = screenByHeuristics(query, cands, { floor });
+            }
+          } else {
+            verdicts = screenByHeuristics(query, cands, { floor });
+          }
+          screenedText = renderScreened(cands, verdicts, { floor });
+          // 锚点候选只取 A 集（有原文断言的条目）；M 集没有断言，不能当锚点
+          const aIds = new Set(
+            verdicts.filter((v) => v.assertion === "有" || v.relevant === true).map((v) => String(v.id)),
+          );
+          anchorCands = cands.filter((cc) => aIds.has(String(cc.id))).map((cc) => hits[cc.id]);
+        } catch (err) {
+          console.warn(`[linghun-assembler] 筛选失败，保留原命中: ${err?.message ?? err}`);
+        }
+      }
+
+      // 命中文本：筛选后（带标注、滤噪声）优先，否则原命中
       let hitText = renderWarmEntries(hits);
+      if (screenedText.trim()) hitText = screenedText;
+      // 动作决策素材：只要「纯记忆候选」（不含本体/知识/规则块）——决策要看出跨时间的反复，
+      // 本体块是主题摘要，会把轨迹压平。
+      const decisionMaterial = hitText;
+      // decisionOnly：候选只服务决策/锚点，不进正文（正文留给主智能体自主检索原文）
+      if (c.team?.action?.decisionOnly === true) hitText = "";
       const cap = c.retrieval?.maxDirectChars ?? 8000;
       if (hitText.length > cap) hitText = hitText.slice(0, cap) + "\n…(截断)…";
       // 本体/知识/规则块前置：优先命中在前，BM25 兜底在后
       const preParts = [ontologyPart, knowledgePart, rulesPart].filter(Boolean);
       if (preParts.length) hitText = `${preParts.join("\n\n---\n\n")}\n\n---\n\n${hitText}`;
 
-      // 史官（deep 时序组织）：先查领域缓存（同 topic 且新鲜 → 复用免重梳），未命中才读时序素材 + LLM 梳理，成功写入缓存
-      let timelinePart = "";
-      if (level === "deep" && c.team?.archivist?.enabled !== false && entries.length) {
+      // 动作决策（CAAP π_dec，2026-10-30）：用筛选后的纯记忆候选判定本轮动作。
+      // 决策看宽（要能看出跨时间的反复），锚点看准（单源收敛）——所以决策在锚点之前。
+      let actionNote = "";
+      let actionDecision = null;
+      if (c.team?.action?.enabled !== false && hits.length) {
         try {
-          const cached = findTimelineCache(tDir, query);
-          if (cached?.finding) {
-            timelinePart = `【史官·缓存复用 ${cached.stamp}】\n${cached.finding}`;
-          } else {
-            const tl = loadTimelineMaterial(resolveDshHome(), c.team?.archivist ?? {});
-            if (tl.trim()) {
-              timelinePart = await archivistWithLlm(llm, lastModel, query, tl, c.assemble);
-              if (timelinePart.trim()) {
-                writeTimelineCache(tDir, { topic: query, query, stamp: new Date().toISOString().slice(0, 10), finding: timelinePart.trim() });
-              }
-            }
-          }
+          actionDecision = await decideActionWithLlm(llm, lastModel, query, decisionMaterial, {
+            materialCap: c.team?.action?.materialCap ?? 6000,
+            maxTokens: c.team?.action?.maxTokens ?? 1500,
+          });
+          actionNote = renderActionNote(actionDecision);
+          probe("action-decided", { action: actionDecision.action, obs: actionDecision.observations?.length ?? 0 });
         } catch (err) {
-          console.warn(`[linghun-assembler] 史官组织失败（跳过时序素材）: ${err?.message ?? err}`);
-        }
-      }
-
-      // 辩手（deep 可选矛盾扫描）
-      let advocatePart = "";
-      if (level === "deep" && c.team?.advocate?.enabled === true && hitText.trim()) {
-        try {
-          const adv = await advocateWithLlm(llm, lastModel, query, hitText, c.assemble);
-          if (!/^无冲突$/.test(adv.trim())) advocatePart = adv;
-        } catch (err) {
-          console.warn(`[linghun-assembler] 辩手扫描失败（跳过）: ${err?.message ?? err}`);
+          // 不猜动作：固定策略（recency/majority/源优先/只问/只条件化/词面检测）论文已证全部显著更差
+          probe("action-failed", { err: String(err?.message ?? err).slice(0, 120) });
+          console.warn(`[linghun-assembler] 动作决策失败，跳过（不猜动作）: ${err?.message ?? err}`);
         }
       }
 
@@ -457,13 +578,65 @@ function apply(ctx, config) {
         if (rawParts.length) rubricRaw = `\n\n【rubric 维度原文补充（逐条保留，不得省略）】\n${rawParts.join("\n\n---\n\n")}`;
       }
 
+      // 语义锚点判定（v053 定版迁移，2026-10-28）：检索/筛选后、组装前——
+      // LLM 从候选池判定「哪条候选是最近消息最直接相关的记忆锚点」，单源限长收敛，防多源噪声稀释。
+      // 对应实验：semantic_judge（LLM 判锚点，治改写句关键词错位）+ judge_target_rounds（限长收敛）。
+      let anchorNote = "";
+      let anchorHitText = hitText;
+      if (c.team?.anchor?.enabled !== false && hits.length) {
+        try {
+          const anchorK = c.team?.anchor?.topK ?? 8;
+          const pool = anchorCands.length ? anchorCands : hits;
+          const candList = pool.slice(0, anchorK).map((e, i) => ({
+            id: String(i),
+            block: String(e.block ?? "").slice(0, 250),
+            entry: e,
+          }));
+          const candText = candList.map((x) => `[${x.id}] ${x.block}`).join("\n\n");
+          let anchor;
+          if (c.team?.anchor?.llm === true) {
+            try {
+              anchor = await anchorJudgeWithLlm(llm, lastModel, query, candText, c.assemble);
+            } catch (err) {
+              console.warn(`[linghun-assembler] LLM 锚点判定失败，降级 top-1: ${err?.message ?? err}`);
+              anchor = anchorFallback(candList);
+            }
+          } else {
+            anchor = anchorFallback(candList);
+          }
+          // 2026-10-29 主人定：去掉"忽略其余候选"——保留全部候选（锚点作为主来源标注，
+          // 不物理丢弃历史候选）。根因：LoCoMo trigger=最近消息原文，cue 同源被锚唯一时，
+          // 更早的历史共享记忆（如 82 题 volunteering/community 单元）被丢弃 → 模型答"记忆里没有"。
+          // 2026-10-30：该改法在 GroupMemBench 上是回归（warm 只有任务登记记录时，"必须召回
+          // 历史经历"会逼模型反复检索语料，同 9 题 3/9 → 1/9，耗时涨 2-8 倍）。故参数化为
+          // team.anchor.noteStyle：classic 单源收敛（检索型任务）/ recall 保留历史（长记忆任务）。
+          const noteStyle = c.team?.anchor?.noteStyle ?? "classic";
+          const keepIds = new Set([anchor.anchor, ...anchor.anchorIds].filter(Boolean));
+          const kept = candList.filter((x) => keepIds.has(x.id));
+          if (anchor.anchor && kept.length) {
+            const capped = kept.map((x) => x.entry.block).join("\n\n---\n\n");
+            anchorHitText = capped.slice(0, noteStyle === "recall" ? 2400 : 1600);
+            anchorNote = noteStyle === "recall"
+              ? `\n\n【组装者语义锚点】最近消息的最直接相关记忆判定为候选 #${anchor.anchor}（${anchor.by}）：${anchor.reason || "（无理由）"}。锚定它作为主要来源；anchor_ids 中的补充条目（含历史共享记忆）同样保留、供回答引用。未入选候选不得引用。不得只复述题面同源条目，必须召回历史相关经历/事件/人物。`
+              : `\n\n【组装者语义锚点】最近消息的最直接相关记忆判定为候选 #${anchor.anchor}（${anchor.by}）：${anchor.reason || "（无理由）"}。这是回答时必须锚定的唯一可靠来源，忽略其余候选。`;
+          } else {
+            anchorNote = "\n\n【组装者语义锚点】候选与最近消息语义均不相关，未判定锚点（宁缺毋滥）。";
+          }
+        } catch (err) {
+          console.warn(`[linghun-assembler] 锚点判定失败，保留原命中: ${err?.message ?? err}`);
+        }
+      }
+
       // 组装(Compose)：编辑角色收口（携带循环上下文）
-      const composed = [hitText, timelinePart, advocatePart].filter(Boolean).join("\n\n---\n\n");
+      // 2026-10-26 修复：分类纪律改用 judge.strategy（原 guessCategory 只返回三种，event_ordering/
+      // preference_following/contradiction_resolution/temporal_reasoning/timeline 纪律从未生效）
+      const composed = [anchorHitText].filter(Boolean).join("\n\n---\n\n");
       const composedFinal = rubricRaw ? `${composed}${rubricRaw}` : composed;
+      const editCat = judge.strategy === "conflict" ? "contradiction_resolution" : (judge.strategy ?? cat);
       const outText = await editorWithLlm(
         llm,
         lastModel,
-        cat,
+        editCat,
         query,
         composedFinal || hitText,
         {
@@ -477,7 +650,8 @@ function apply(ctx, config) {
       );
 
       // 写素材包：纯素材内容（label 由 linghun 注入时统一添加，避免消费侧双层 label）
-      const payload = `${outText}\n`;
+      // 动作决策块不经过编辑压缩（防决策细节被裁），直接拼在素材包尾部
+      const payload = `${outText}${actionNote}${anchorNote}\n`;
       writeFileSafe(out, payload);
       lastError = "";
 
@@ -490,8 +664,9 @@ function apply(ctx, config) {
           strategy,
           entryCount: hits.length,
           chars: payload.length,
-          timeline: !!timelinePart,
-          advocate: !!advocatePart,
+          screened: screenedText.trim() ? true : false,
+          action: actionDecision?.action ?? null,
+          actionMissing: actionDecision?.missing ?? null,
         });
       } catch {
         /* best-effort */
@@ -543,7 +718,8 @@ function apply(ctx, config) {
   ctx.on("ready", () => {
     probe("ready");
     console.info(`[linghun-assembler] 素材包输出路径：${outPath()}（与 linghun memory.assembler.injectPath 同值联动）`);
-    console.info(`[linghun-assembler] 认知循环团队工作区：${teamDir(cfg().team?.cycleDir)}（cycle.json + gaps.md + 各角色领域）`);
+    console.info(`[linghun-assembler] 认知循环工作区：${teamDir(cfg().team?.cycleDir)}（cycle.json + gaps.md）`);
+    console.info(`[linghun-assembler] 筛选员：${cfg().team?.screener?.enabled !== false ? "开（默认启发式" + (cfg().team?.screener?.llm ? "·LLM" : "") + "）" : "关"}，置信度闸门 floor=${cfg().team?.screener?.floor ?? 0.6}`);
   });
 }
 

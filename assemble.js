@@ -25,7 +25,8 @@ export function buildSystemPrompt(category) {
     "3. 若条目之间存在矛盾（日期/数字/结论冲突），用「⚠️ 冲突：」明确标注两个口径；\n" +
     "4. 涉及时间先后/间隔的，保留全部相关日期，不要自己计算；\n" +
     "5. 输出紧凑，以「素材：」开头，不超过 800 字；\n" +
-    "6. 若候选条目（含 warm 记忆、工作区/领域库素材）中无直接相关数据，如实标注「候选条目中未检索到该数据」，不要编造；但这是输入侧检索事实，不是记忆库的最终裁决——主智能体是收口者，由它决定是否进一步查证。";
+    "6. 若候选条目（含 warm 记忆、工作区/领域库素材）中无直接相关数据，如实标注「候选条目中未检索到该数据」，不要编造；但这是输入侧检索事实，不是记忆库的最终裁决——主智能体是收口者，由它决定是否进一步查证。" +
+    "\n输出纪律：本次调用没有任何工具可用。严禁输出任何工具调用标记（严禁 DSML calls/invoke、严禁 <tool_call>、严禁输出任何工具名）。只输出纯文本素材内容，不要包裹任何调用标记。";
   if (category === "summarization") {
     return (
       p +
@@ -74,6 +75,15 @@ export function buildSystemPrompt(category) {
       "不要自己计算天数——由主智能体用精确日期算；缺日期时标注「（日期缺失）」。"
     );
   }
+  if (category === "timeline") {
+    return (
+      p +
+      "\n7. 本问题是「来龙去脉/历史回溯」类：素材必须按时间顺序组织（先发生的在前），" +
+      "按阶段/主题分组（如「立项 → 实现 → 修复 → 发布」），每阶段一句话总结 + 关键细节；" +
+      "不同时间点存在口径变化（改了结论/换了方案）时用「⚠️ 口径变化：」标注；" +
+      "8. 每个事件保留完整时间锚点（YYYY-MM-DD 或更细），缺锚点标注「（时间待确认）」不臆测先后。"
+    );
+  }
   return p;
 }
 
@@ -109,6 +119,11 @@ export async function assembleWithLlm(llmClient, modelInfo, category, question, 
     temperature: opts.temperature ?? 0.2,
     maxTokens: opts.maxTokens ?? 1200,
     purpose: "compaction",
+    // 角色子智能体不需要工具：显式清空 tools，防止 session 工具历史合并进来
+    // 导致模型输出 DSML 调用块而非 JSON（LoCoMo dsh 重测 2026-10-29）。
+    // 同时清空 toolHistory，避免 in-history 模式下工具声明仍被投影。
+    tools: [],
+    toolHistory: { tools: [], updates: [] },
   })) {
     if (chunk.type === "text-delta") text += chunk.text;
   }

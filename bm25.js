@@ -10,13 +10,27 @@
 const STOPWORDS = new Set(
   `a an and are as at be but by for if in into is it no not of on or such that the their then there these this to was will with i you your we our he she they them me my mine yours ours`.split(/\s+/),
 );
-const TOKEN_RE = /[A-Za-z0-9][A-Za-z0-9_\-']*/g;
+// 2026-10-30 修：原正则只切英文数字，中文 query 的 tokenize 结果为 0 个 token，
+// BM25 score 全 0 → deep 级别（forceRetrieval）恒返回空候选，中文场景组装完全空转。
+// 加中文段切分：CJK 连续段按 bigram（单字段保留单字）。
+const TOKEN_RE = /[A-Za-z0-9][A-Za-z0-9_\-']*|[\u3400-\u4dbf\u4e00-\u9fff]+/g;
 
 export function tokenize(text) {
   const out = [];
   for (const m of String(text ?? "").matchAll(TOKEN_RE)) {
-    const t = m[0].toLowerCase();
-    if (!STOPWORDS.has(t) && t.length > 1) out.push(t);
+    const raw = m[0];
+    if (/^[A-Za-z0-9]/.test(raw)) {
+      const t = raw.toLowerCase();
+      if (!STOPWORDS.has(t) && t.length > 1) out.push(t);
+      continue;
+    }
+    // 中文：bigram 切分（"再买辆车" → 再买/买辆/辆车），单字段保留单字
+    const chars = [...raw];
+    if (chars.length === 1) {
+      out.push(raw);
+      continue;
+    }
+    for (let i = 0; i < chars.length - 1; i++) out.push(chars[i] + chars[i + 1]);
   }
   return out;
 }

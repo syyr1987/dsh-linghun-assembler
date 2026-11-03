@@ -19,7 +19,7 @@ const ONT = [
   "BEAM 1M 85.0/92.5、10M 90.0/92.5，加权双收敛 92.5（2026-10-07）。",
   "残点仅 summarization。",
   "",
-  "## 记忆本体投影",
+  "## 记忆投影",
   "warm 按主题桶 LLM 聚合 → ontology.md；TAG_ALIAS 主题命中优先，BM25 兜底。",
 ].join("\n");
 
@@ -36,7 +36,7 @@ test("ontology: renderNodes 还原节点文本", () => {
   const out = renderNodes(nodes);
   assert.ok(out.includes("## BEAM 评测"));
   assert.ok(out.includes("85.0/92.5"));
-  assert.ok(out.includes("## 记忆本体投影"));
+  assert.ok(out.includes("## 记忆投影"));
 });
 
 test("ontology: hitByAlias 别名命中优先（大小写不敏感）", () => {
