@@ -1,0 +1,4350 @@
+{
+  "version": 4,
+  "kind": "three_layer",
+  "generated_by": "build_router_dict_v4.py",
+  "principle": "字典如实记录单词，概念挂在正确抽象概念下，不看下游表现；语法按语言分套；方言做非标表达归一化",
+  "layers": {
+    "lexicon": {
+      "tree": [
+        {
+          "id": "time",
+          "label": "时间",
+          "sememe": "TimingValue|时间特性值",
+          "why": "HowNet 根节点。present|现在 直挂其下。",
+          "children": [
+            {
+              "id": "time_when",
+              "label": "时间疑问",
+              "sememe": "TimingValue|时间特性值",
+              "strategy": "extract_date",
+              "level": "medium",
+              "note": "问的是「什么时候」——时间点本身。\nv3 把 when 删了，理由是 659 上纯度 16.7%（temporal 74 / multi_hop 26）。这是错的：when 表达的就是时间疑问，multi_hop 那 26 题问的也是日期（What is the date of the control window mentioned in...），语义上 time_when 判对了，只是它们需要多跳。多跳是语法层的事，不该由字典裁词来绕开。\n裸 date 同理：date 作名词就是日期，收。它在 659 上误伤的那批题，正确解法是语法层识别出复合句，不是把 date 从字典里赶走。",
+              "zh": [
+                "什么时候",
+                "何时",
+                "哪天",
+                "哪一天",
+                "几号",
+                "几月几",
+                "日期",
+                "时间点",
+                "几时",
+                "几点",
+                "何日",
+                "什么日期",
+                "什么时间",
+                "几月几号"
+              ],
+              "en": [
+                "when",
+                "what date",
+                "which date",
+                "on what date",
+                "what day",
+                "at what time",
+                "what time",
+                "which day",
+                "date"
+              ]
+            },
+            {
+              "id": "time_deadline",
+              "label": "时间界限",
+              "sememe": "Boundary|界限",
+              "chain": "Boundary|界限 ← Relationship|关系 ← Attribute|属性",
+              "strategy": "extract_date",
+              "level": "medium",
+              "note": "截止点——时间轴上的边界，不是时间点本身。\nv3 把 deadline 删了，理由是 659 上 55%（multi_hop 20 / temporal 3 / term_ambiguity 20）。同样是表现反推。deadline 就是界限，收。",
+              "zh": [
+                "截止",
+                "期限",
+                "到期",
+                "最后期限",
+                "不晚于",
+                "最迟",
+                "截止日",
+                "限期",
+                "时限"
+              ],
+              "en": [
+                "deadline",
+                "due date",
+                "cutoff",
+                "cut-off",
+                "by when",
+                "no later than",
+                "last date",
+                "final date",
+                "due by",
+                "target date",
+                "completion date"
+              ]
+            },
+            {
+              "id": "time_phase",
+              "label": "时间分期",
+              "sememe": "TimingValue|时间特性值",
+              "attach_why": "HowNet 树里没有「阶段」义原；按语义挂时间特性值（阶段是时间轴上切出的段）。",
+              "strategy": "extract_date",
+              "level": "medium",
+              "note": "v3 把 phase 删了，理由是 659 上 38.5%。phase/stage 就是阶段，收。\n不收裸 window——window 多义（窗户/窗口/时机），只收 control window 这种明确指时间窗的搭配。\n\nfocus_only：这个词在句子里几乎永远是**定位语**，不是问题对象。\n实测 659 上命中 181 题，落在疑问焦点区的只有 5 题（176 题是背景）；\n181 题里 temporal 只有 5 题，multi_hop 72、term_ambiguity 43、\nuser_implicit 43——phase 根本不是 temporal 信号，是「去哪里找」。\n「in the Define Reporting Requirements phase」在说定位，\n「In which phase is X done」才是问阶段。所以只在焦点区计分。",
+              "focus_only": true,
+              "zh": [
+                "阶段",
+                "时期",
+                "分期",
+                "里程碑",
+                "阶段划分",
+                "时间窗",
+                "周期"
+              ],
+              "en": [
+                "phase",
+                "stage",
+                "milestone",
+                "control window",
+                "rollout phase",
+                "time window"
+              ]
+            },
+            {
+              "id": "present",
+              "label": "当前状态",
+              "sememe": "present|现在",
+              "strategy": "extract_value",
+              "modifiers": [
+                "needs_latest"
+              ],
+              "level": "medium",
+              "note": "v3 把 approach 塞进这里，因为它在 knowledge_update 上纯度 93%。这是表现反推。approach 是方法，不是「现在」，v4 挪到 method。",
+              "zh": [
+                "现在",
+                "目前",
+                "当前",
+                "如今",
+                "眼下",
+                "现阶段",
+                "最新",
+                "当下",
+                "眼下情况"
+              ],
+              "en": [
+                "current",
+                "currently",
+                "now",
+                "latest",
+                "up-to-date",
+                "as of now",
+                "at present",
+                "nowadays",
+                "still"
+              ]
+            },
+            {
+              "id": "timing",
+              "label": "时机",
+              "sememe": "TimingValue|时间特性值",
+              "attach_why": "「时机」既不是时间点也不是时长，是「什么时候做合适」——时间特性值的一种。",
+              "strategy": "extract_date",
+              "level": "medium",
+              "note": "单义词：只挂 time 一条链。确定「问的是时间维度的事」，但确定不了题型——问时机可以是 temporal（哪天），也可以是 term_ambiguity（不同阶段时机不同）。进 NO_TASK。",
+              "zh": [
+                "时机",
+                "时候",
+                "时刻",
+                "当口"
+              ],
+              "en": [
+                "timing",
+                "point in time",
+                "occasion"
+              ]
+            },
+            {
+              "id": "duration",
+              "label": "时长间隔",
+              "sememe": "TimeLengthValue|久暂值",
+              "strategy": "extract_date",
+              "level": "medium",
+              "note": "问的是长度/间隔，不是时间点。",
+              "zh": [
+                "多久",
+                "多长时间",
+                "间隔",
+                "持续",
+                "历时",
+                "共几天",
+                "持续多久",
+                "多少天"
+              ],
+              "en": [
+                "how long",
+                "duration",
+                "interval",
+                "elapsed",
+                "how many days",
+                "how many hours",
+                "time span"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "relation",
+          "label": "关系",
+          "sememe": "Relationship|关系",
+          "why": "HowNet 根 Attribute|属性 下的 Relationship|关系。",
+          "children": [
+            {
+              "id": "comparison",
+              "label": "比较",
+              "sememe": "comparison|相比关系",
+              "strategy": "compare",
+              "level": "medium",
+              "zh": [
+                "对比",
+                "对照",
+                "比较",
+                "相较",
+                "相比",
+                "差异",
+                "区别",
+                "异同",
+                "差距"
+              ],
+              "en": [
+                "compare",
+                "comparison",
+                "contrast",
+                "versus",
+                "collate",
+                "difference between",
+                "differ",
+                "difference",
+                "vs"
+              ]
+            },
+            {
+              "id": "conflict",
+              "label": "矛盾冲突",
+              "sememe": "FitNot|不适",
+              "attach_why": "FitNot|不适 不在 taxonomy；按语义挂 relation（描述两方不相容，属关系判断）。",
+              "strategy": "resolve_conflict",
+              "level": "deep",
+              "zh": [
+                "矛盾",
+                "冲突",
+                "抵触",
+                "不一致",
+                "自相矛盾",
+                "互相矛盾",
+                "相互矛盾",
+                "意见相左",
+                "不合",
+                "抵牾",
+                "对不上",
+                "说法不一"
+              ],
+              "en": [
+                "conflict",
+                "contradict",
+                "contradiction",
+                "contradictory",
+                "inconsistent",
+                "inconsistency",
+                "discordant",
+                "incompatible",
+                "disagree",
+                "disagreement",
+                "discrepancy",
+                "clash",
+                "both be true",
+                "cannot both",
+                "not both",
+                "mutually exclusive",
+                "at odds"
+              ]
+            },
+            {
+              "id": "role",
+              "label": "角色定位",
+              "sememe": "role|角色",
+              "attach_why": "role|角色 不在 taxonomy；按语义挂 relation（角色是关系中的位置）。",
+              "strategy": "extract_entity",
+              "modifiers": [
+                "maybe_absent"
+              ],
+              "level": "medium",
+              "note": "单义词：只挂 relation 一条链。问「谁扮演什么角色/谁的职责」，概念判断确定。题型不定——可以是 abstention（谁负责），也可以是 term_ambiguity（职责在不同文档不一样）。进 NO_TASK。",
+              "zh": [
+                "角色",
+                "职责",
+                "作用",
+                "定位",
+                "担任",
+                "职能"
+              ],
+              "en": [
+                "role",
+                "roles",
+                "position",
+                "function as"
+              ]
+            },
+            {
+              "id": "place",
+              "label": "处所",
+              "sememe": "Place|处所",
+              "attach_why": "「哪里」问的是位置，是实体在空间中的关系——HowNet 把 Place|处所 挂在 Entity|实体 下，这里挂 relation，因为问处所问的是「某物在哪」，是实体与空间的关系。",
+              "strategy": "extract_entity",
+              "level": "medium",
+              "note": "语法层 en_q_where 直接指向这里。\nGMB 没有「处所」这个题型，判到这里就是 GMB 未命名——不影响字典如实记录，只影响评测映射。",
+              "zh": [
+                "哪里",
+                "哪儿",
+                "何处",
+                "所在地",
+                "存放位置",
+                "位置"
+              ],
+              "en": [
+                "where",
+                "location",
+                "whereabouts",
+                "which location"
+              ]
+            },
+            {
+              "id": "situation",
+              "label": "情况",
+              "sememe": "situation|情况",
+              "attach_why": "situation|情况 不在 taxonomy；按语义挂 relation（情况是事态之间的关系状态）。",
+              "strategy": "extract_status",
+              "level": "medium",
+              "note": "单义词：只挂 relation 一条链。问「是什么情况」，概念确定，题型不定。进 NO_TASK。",
+              "zh": [
+                "情况",
+                "情形",
+                "状况",
+                "局面",
+                "案例",
+                "状态"
+              ],
+              "en": [
+                "case",
+                "cases",
+                "situation",
+                "circumstance",
+                "status",
+                "statuses",
+                "state",
+                "states",
+                "scenario",
+                "scenarios"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cognition",
+          "label": "认知言语",
+          "sememe": "AlterKnowledge|变感知",
+          "why": "HowNet 根节点。mention|提及 经 express|表示 挂在这。",
+          "children": [
+            {
+              "id": "mention",
+              "label": "提及",
+              "sememe": "mention|提及",
+              "chain": "mention|提及 ← express|表示 ← MakeOthersKnowledge|使他人感知 ← AlterKnowledge|变感知",
+              "strategy": "extract_entity",
+              "modifiers": [
+                "maybe_absent"
+              ],
+              "level": "medium",
+              "note": "问「谁提到/谁负责/叫什么/编号是多少」——指向具体的人或标识符。\nv3 把 responsible for 卡在 58% 纯度上犹豫，owner 和 fallback 因为「太脏」被剔。v4 全收：responsible for 表达归属负责，owner 表达所有者，都是提及的下位。它们在 659 上混进 multi_hop 和 temporal，是那批题结构复杂，不是这些词不表达提及。",
+              "zh": [
+                "提到",
+                "提及",
+                "说起",
+                "论及",
+                "谈及",
+                "只字不提",
+                "说起过",
+                "负责",
+                "负责人",
+                "谁负责",
+                "归属",
+                "所有者",
+                "指定人"
+              ],
+              "en": [
+                "mention",
+                "mentioned",
+                "refer to",
+                "speak of",
+                "touch on",
+                "note that",
+                "according to",
+                "names of",
+                "name of",
+                "the name of",
+                "the names of",
+                "responsible for",
+                "in charge of",
+                "owner",
+                "version id",
+                "exact number",
+                "final decision",
+                "hash",
+                "repository url",
+                "environment id",
+                "verified range",
+                "release build"
+              ]
+            },
+            {
+              "id": "accuracy",
+              "label": "精确性",
+              "sememe": "accurate|精确",
+              "chain": "accurate|精确 ← AccuracyValue|准确性值 ← ContentValue|内容值 ← PropertyValue|特性值 ← AttributeValue|属性值",
+              "strategy": "extract_value",
+              "modifiers": [
+                "maybe_absent"
+              ],
+              "level": "medium",
+              "weight": 2.0,
+              "zh": [
+                "具体",
+                "确切",
+                "准确",
+                "精确",
+                "指定",
+                "写明",
+                "明确",
+                "原话",
+                "原文"
+              ],
+              "en": [
+                "exact",
+                "exactly",
+                "specific",
+                "specified",
+                "designated",
+                "precise",
+                "verbatim"
+              ]
+            },
+            {
+              "id": "summarization",
+              "label": "概述",
+              "sememe": "concise|扼要",
+              "attach_why": "concise|扼要 不在 taxonomy；按语义挂 cognition（把已知内容压缩表达，属认知加工）。",
+              "strategy": "summarize",
+              "level": "medium",
+              "zh": [
+                "摘要",
+                "提要",
+                "小结",
+                "大纲",
+                "概述",
+                "概要",
+                "概览",
+                "简述",
+                "简介",
+                "总结",
+                "归纳",
+                "汇总"
+              ],
+              "en": [
+                "summary",
+                "summarize",
+                "abstract",
+                "brief",
+                "outline",
+                "overview",
+                "digest",
+                "synopsis",
+                "recap",
+                "concise"
+              ]
+            },
+            {
+              "id": "information",
+              "label": "信息数据",
+              "sememe": "information|信息",
+              "attach_why": "information|信息 是 HowNet 常见义原；挂 cognition（信息是认知的原料）。",
+              "strategy": "extract_value",
+              "level": "medium",
+              "note": "单义词：只挂 cognition 一条链。问「数据/信息是什么」，概念确定，题型不定。进 NO_TASK。",
+              "zh": [
+                "数据",
+                "信息",
+                "资料",
+                "内容",
+                "记录"
+              ],
+              "en": [
+                "data",
+                "information",
+                "detail",
+                "details",
+                "content",
+                "record"
+              ]
+            },
+            {
+              "id": "reason",
+              "label": "原因",
+              "sememe": "Reason|原因",
+              "attach_why": "「为什么」问的是成因。HowNet 把 Reason|原因 挂在 Attribute|属性 下，这里挂 cognition——原因是对因果关系的认识，不是事物本身的属性。",
+              "strategy": "extract_reason",
+              "level": "deep",
+              "note": "语法层 en_q_why 直接指向这里。GMB 无对应题型。",
+              "zh": [
+                "为什么",
+                "原因",
+                "为何",
+                "缘由",
+                "起因",
+                "怎么会"
+              ],
+              "en": [
+                "why",
+                "reason",
+                "root cause",
+                "what causes"
+              ]
+            },
+            {
+              "id": "definition",
+              "label": "定义",
+              "sememe": "define|定义",
+              "attach_why": "define|定义 不在 taxonomy；挂 cognition（定义是概念的界定）。",
+              "strategy": "extract_definition",
+              "level": "medium",
+              "note": "单义词：只挂 cognition 一条链。问「这个词是什么意思」，概念确定，题型不定。进 NO_TASK。",
+              "zh": [
+                "定义",
+                "含义",
+                "概念",
+                "什么叫",
+                "是什么意思"
+              ],
+              "en": [
+                "definition",
+                "define",
+                "meaning",
+                "refers to"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sense",
+          "label": "语义取义",
+          "sememe": "meaning|含义",
+          "attach_why": "HowNet 树里没有「多义消歧」这个义原——义原是词义的最小单位，而多义是「一个词对应多个义原」这件事本身，不是某个义原。独立成 L0。\n这个类别不靠单个词命中，靠「歧义词 + 上下文限定语」同时出现。",
+          "children": [
+            {
+              "id": "contextual_sense",
+              "label": "上下文取义",
+              "sememe": "meaning|含义",
+              "strategy": "extract_definition",
+              "modifiers": [
+                "disambiguate"
+              ],
+              "level": "deep",
+              "note": "主人 19:17：「一词多义通过上下文判断」。\n实测：歧义词单独出现，term_ambiguity 纯度只有 31%（62/200）；\n加上「上下文限定语」这个必要条件后，纯度升到 69%（46/67）。\n上下文把纯度拉高 38 个百分点——这就是「通过上下文判断」的实证。\n\n歧义词界定标准：这个词的所指依赖具体文档/语境才能确定，脱离语境无法理解。status 是什么状态？scenario 是什么场景？boundary 是哪条边界？都要看文档。\n上下文限定语：during / in the context of / under the / regarding / considering / in the X phase——把歧义词钉到具体语境。",
+              "all_groups": [
+                {
+                  "zh": [
+                    "状态",
+                    "场景",
+                    "边界情况",
+                    "模板",
+                    "条件",
+                    "流程",
+                    "边界",
+                    "范围",
+                    "基线",
+                    "标准",
+                    "证据",
+                    "例外",
+                    "限制",
+                    "阈值",
+                    "可追溯性",
+                    "责任",
+                    "归属",
+                    "方面",
+                    "模块"
+                  ],
+                  "en": [
+                    "\\bgraceful degradation",
+                    "\\bdegraded state",
+                    "\\bgraceful fallback",
+                    "\\bedge case",
+                    "\\bstatus",
+                    "\\bscenario",
+                    "\\bcorner",
+                    "\\btemplate",
+                    "\\bcondition",
+                    "\\bworkflow",
+                    "\\bboundary",
+                    "\\bscope",
+                    "\\bbaseline",
+                    "\\bcriteria",
+                    "\\bevidence",
+                    "\\bexception",
+                    "\\blimit",
+                    "\\bthreshold",
+                    "\\btraceability",
+                    "\\bresponsibility",
+                    "\\bownership",
+                    "\\baspect",
+                    "\\bmodule"
+                  ]
+                },
+                {
+                  "zh": [
+                    "期间",
+                    "情况下",
+                    "背景下",
+                    "关于",
+                    "考虑到",
+                    "阶段"
+                  ],
+                  "en": [
+                    "\\bduring\\b",
+                    "\\bin the context of\\b",
+                    "\\bunder the\\b",
+                    "\\bregarding\\b",
+                    "\\bconsidering\\b",
+                    "\\bin the [\\w\\s:/-]{2,50}? phase\\b"
+                  ]
+                }
+              ],
+              "zh": [],
+              "en": []
+            }
+          ]
+        },
+        {
+          "id": "volition",
+          "label": "意愿倾向",
+          "sememe": "FondOf|喜欢",
+          "why": "HowNet 根节点 FondOf|喜欢。",
+          "children": [
+            {
+              "id": "preference",
+              "label": "偏好",
+              "sememe": "willing|愿意",
+              "attach_why": "willing|愿意 不在 taxonomy；挂 volition（意愿是倾向的子集）。\nHowNet 反查 willing|愿意 会带出「嗜睡/脑炎/want to rape」这类，那是标注错误，不是「愿意」的下位概念，不收。这是唯一该剔的一类。",
+              "strategy": "extract_preference",
+              "level": "medium",
+              "zh": [
+                "倾向",
+                "偏好",
+                "愿意",
+                "宁愿",
+                "优先",
+                "喜好",
+                "更想",
+                "倾向于",
+                "更喜欢"
+              ],
+              "en": [
+                "prefer",
+                "preference",
+                "tendency",
+                "incline",
+                "favor",
+                "willing",
+                "rather than",
+                "would rather",
+                "favourite",
+                "favorite"
+              ]
+            },
+            {
+              "id": "demand",
+              "label": "要求",
+              "sememe": "request|要求",
+              "attach_why": "request|要求 是 HowNet 常见义原；按语义挂 volition（要求是意愿的外化）。",
+              "strategy": "extract_rule",
+              "level": "medium",
+              "note": "单义词：只挂 volition 一条链。问「要求是什么」，概念判断永远成立。判不对不是字典的错，是概念→题型不是一对一：同一个「要求」可以是哪天完成（temporal）、谁提的（abstention）、不同文档不一样（term_ambiguity）。进 NO_TASK。",
+              "zh": [
+                "要求",
+                "需求",
+                "必须",
+                "需要",
+                "硬性要求",
+                "须得"
+              ],
+              "en": [
+                "requirement",
+                "requirements",
+                "required",
+                "must",
+                "need to",
+                "shall",
+                "mandate"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "order",
+          "label": "序位",
+          "sememe": "ordinal|序数",
+          "why": "ordinal|序数 不在 taxonomy，但它是序位关系的直接义原，独立成 L0。",
+          "children": [
+            {
+              "id": "sequence",
+              "label": "先后顺序",
+              "sememe": "first|首次",
+              "attach_why": "first|首次 不在 taxonomy；挂 order（首次是序位的一种）。",
+              "strategy": "extract_sequence",
+              "level": "deep",
+              "zh": [
+                "首次",
+                "初次",
+                "最初",
+                "第一",
+                "随后",
+                "然后",
+                "接着",
+                "之前",
+                "之后",
+                "先后",
+                "顺序",
+                "起初"
+              ],
+              "en": [
+                "first",
+                "initial",
+                "then",
+                "afterwards",
+                "subsequent",
+                "sequence",
+                "in order",
+                "before that",
+                "followed by",
+                "initially",
+                "originally"
+              ]
+            },
+            {
+              "id": "rule",
+              "label": "规则约束",
+              "sememe": "rule|规则",
+              "attach_why": "rule|规则 不在 taxonomy 1382；按语义挂 order（规则是行为的序位约束）。",
+              "strategy": "extract_rule",
+              "level": "medium",
+              "note": "单义词：只挂 order 一条链。问「规则怎么规定」，概念确定。题型不定——规则可以是日期（哪天生效）、归属（谁定的）、term_ambiguity（规则在不同文档不一样）。进 NO_TASK。",
+              "zh": [
+                "规则",
+                "规定",
+                "制度",
+                "准则",
+                "条款",
+                "政策"
+              ],
+              "en": [
+                "rule",
+                "rules",
+                "policy",
+                "policies",
+                "regulation",
+                "constraint",
+                "clause"
+              ]
+            },
+            {
+              "id": "process",
+              "label": "流程过程",
+              "sememe": "process|过程",
+              "attach_why": "process|过程 不在 taxonomy；按语义挂 order（过程是步骤的先后展开）。",
+              "strategy": "extract_process",
+              "level": "medium",
+              "note": "单义词：只挂 order 一条链。问「流程怎么走」，概念确定，题型不定。进 NO_TASK。",
+              "zh": [
+                "流程",
+                "过程",
+                "程序",
+                "步骤",
+                "环节"
+              ],
+              "en": [
+                "process",
+                "procedure",
+                "step",
+                "steps"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "method",
+          "label": "方法途径",
+          "sememe": "Method|方法",
+          "attach_why": "Method|方法 是 HowNet 常见义原，但不在 taxonomy 的 1382 里；独立成 L0。",
+          "children": [
+            {
+              "id": "approach",
+              "label": "做法途径",
+              "sememe": "Method|方法",
+              "strategy": "extract_method",
+              "modifiers": [
+                "needs_latest"
+              ],
+              "level": "medium",
+              "note": "v3 把 approach 塞进 present（现在），因为它在 659 的 knowledge_update 上纯度 93%。这是表现反推：approach 是方法，不是时态。v4 归位。",
+              "zh": [
+                "方法",
+                "做法",
+                "方式",
+                "办法",
+                "途径",
+                "方案",
+                "手段",
+                "怎么做的",
+                "如何实现"
+              ],
+              "en": [
+                "approach",
+                "method",
+                "way of",
+                "means of",
+                "mechanism",
+                "how does",
+                "how do they",
+                "strategy"
+              ]
+            },
+            {
+              "id": "fallback",
+              "label": "退路备选",
+              "sememe": "Method|方法",
+              "attach_why": "fallback 是「退一步的办法」，属方法的下位。",
+              "strategy": "extract_method",
+              "modifiers": [
+                "needs_latest"
+              ],
+              "level": "medium",
+              "note": "v3 因为 659 上 40% 纯度把 fallback 剔了。语义上它明确是备选方案，v4 收。",
+              "zh": [
+                "备选",
+                "退路",
+                "兜底",
+                "降级方案",
+                "备选方案",
+                "后备"
+              ],
+              "en": [
+                "fallback",
+                "fallback plan",
+                "backup",
+                "contingency",
+                "backup plan",
+                "workaround"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "person",
+          "label": "人称",
+          "sememe": "person|人",
+          "attach_why": "人称是语法范畴，不是词义范畴。这一层故意留空词表，信号全部来自语法层。",
+          "children": [
+            {
+              "id": "first_person",
+              "label": "第一人称",
+              "sememe": "person|人",
+              "strategy": "self_reference",
+              "level": "light",
+              "note": "纯语法现象：第一人称出现 = 问的是说话者自己的情况。词表空，见 SYNTAX。",
+              "zh": [],
+              "en": []
+            }
+          ]
+        },
+        {
+          "id": "hop",
+          "label": "多跳结构",
+          "sememe": "Method|方法",
+          "attach_why": "多跳不是语义概念，是句法复杂度。字典层不该有「多跳」这个词义类别——它没有对应的实义词，只有结构特征（双主体、多动作、从句嵌套）。这一层故意留空词表，信号全部来自语法层。",
+          "children": [
+            {
+              "id": "compound",
+              "label": "复合结构",
+              "sememe": "Method|方法",
+              "strategy": null,
+              "modifiers": [
+                "cross_doc"
+              ],
+              "level": "deep",
+              "note": "双主体 + 多动作 + 从句。词表空，见 SYNTAX 的 compound 规则。",
+              "zh": [],
+              "en": []
+            }
+          ]
+        }
+      ],
+      "strategy_to_qtype": {
+        "extract_date": "temporal",
+        "self_reference": "user_implicit"
+      },
+      "modifier_to_qtype": {
+        "cross_doc": "multi_hop",
+        "maybe_absent": "abstention",
+        "needs_latest": "knowledge_update",
+        "disambiguate": "term_ambiguity"
+      },
+      "attr_merge": {
+        "attr_min": 2.0,
+        "struct_weight": 3.0,
+        "lex_weight": 1.0,
+        "focus_weight": 2.0
+      },
+      "stat": {
+        "l0": 9,
+        "l1": 27,
+        "zh_words": 193,
+        "en_words": 195,
+        "dup_words": 0
+      }
+    },
+    "syntax": {
+      "zh": [
+        {
+          "id": "zh_first_person",
+          "label": "中文第一人称",
+          "points_to": [
+            "person",
+            "first_person"
+          ],
+          "why": "我/咱/俺/本人。中文第一人称没有格变化，只靠词本身。",
+          "any": [
+            "我",
+            "咱",
+            "俺",
+            "本人",
+            "我的",
+            "我们的"
+          ]
+        },
+        {
+          "id": "zh_date_format",
+          "label": "中文日期格式",
+          "points_to": [
+            "time",
+            "time_when"
+          ],
+          "why": "YYYY年M月D日 是中文日期标准写法，出现即说明问时间。",
+          "all": [
+            "\\d{4}\\s*年\\s*\\d{1,2}\\s*月\\s*\\d{1,2}\\s*日"
+          ]
+        },
+        {
+          "id": "zh_ba_bei",
+          "label": "中文处置式/被动式",
+          "points_to": [
+            "hop",
+            "compound"
+          ],
+          "why": "把字句和被字句都把宾语提到动词前，句子至少两个动作角色。",
+          "any": [
+            "把\\S{1,12}[给做拿放改删]",
+            "被\\S{1,12}[给做拿放改删]"
+          ]
+        }
+      ],
+      "en": [
+        {
+          "id": "en_first_person",
+          "kind": "person",
+          "label": "英文第一人称",
+          "points_to": [
+            "person",
+            "first_person"
+          ],
+          "why": "I/my/me 有格变化，比中文多一条形态线索。",
+          "any": [
+            "\\bI\\b",
+            "\\bmy\\b",
+            "\\bme\\b",
+            "\\bam\\s+I\\b",
+            "\\bI'm\\b",
+            "\\bI've\\b",
+            "\\bmine\\b"
+          ]
+        },
+        {
+          "id": "en_q_when",
+          "kind": "question_word",
+          "label": "英文时间疑问词（句首）",
+          "short_circuit": true,
+          "points_to": [
+            "time",
+            "time_when"
+          ],
+          "why": "疑问词直接说明答案要什么，这是**语法事实**，比句子结构硬。\n主人 19:59：「跨文件确实棘手但捞的时候可以多捞啊，在组装侧就不用跳了啊」——\n跨文档是捞手的事，组装侧只判「问什么」。\n\n实测：句首时间疑问词命中 163 题，其中 159 题金标答案确实是日期（纯度 97.5%）。",
+          "any": [
+            "^\\s*when\\b",
+            "^\\s*by what date\\b",
+            "^\\s*by when\\b",
+            "^\\s*what date\\b",
+            "^\\s*what(?:'s| is)? the (?:date|deadline|cutoff|target date|duration)\\b",
+            "^\\s*how long\\b",
+            "^\\s*what day\\b",
+            "^\\s*how soon\\b",
+            "^\\s*how often\\b"
+          ]
+        },
+        {
+          "id": "en_q_where",
+          "kind": "question_word",
+          "label": "英文处所疑问词",
+          "points_to": [
+            "relation",
+            "place"
+          ],
+          "why": "where / in which location 预设答案是处所。语法事实。",
+          "any": [
+            "^\\s*where\\b",
+            "^\\s*(?:in|at|to)\\s+which\\s+(?:location|place|system|document|file|folder)\\b",
+            "\\bwhereabouts\\b"
+          ]
+        },
+        {
+          "id": "en_q_who",
+          "kind": "question_word",
+          "label": "英文主体疑问词",
+          "points_to": [
+            "relation",
+            "role"
+          ],
+          "why": "who/whom/whose 预设答案是一个人或角色。语法事实。",
+          "any": [
+            "^\\s*who(?:m|se)?\\b",
+            "\\bwho(?:m|se)?\\s+(?:is|are|was|were|will|should)\\b"
+          ]
+        },
+        {
+          "id": "en_q_why",
+          "kind": "question_word",
+          "label": "英文原因疑问词",
+          "points_to": [
+            "cognition",
+            "reason"
+          ],
+          "why": "why 预设答案是一个成因。语法事实。",
+          "any": [
+            "^\\s*why\\b",
+            "\\bfor what reason\\b",
+            "\\bwhat causes?\\b"
+          ]
+        },
+        {
+          "id": "en_q_how_many",
+          "kind": "question_word",
+          "label": "英文数量疑问词",
+          "points_to": [
+            "cognition",
+            "information"
+          ],
+          "why": "how many/how much 预设答案是一个量。语法事实。",
+          "any": [
+            "^\\s*how (?:many|much)\\b",
+            "\\bwhat (?:number|count|amount)\\b"
+          ]
+        },
+        {
+          "id": "en_q_how",
+          "kind": "question_word",
+          "label": "英文方式疑问词",
+          "points_to": [
+            "method",
+            "approach"
+          ],
+          "why": "how 单独用预设答案是一个方式。\n要排除 how many/much/long/often/soon——那些各自指向量或时间，已由 en_q_how_many / en_q_when 覆盖。",
+          "any": [
+            "^\\s*how\\b(?!\\s+(?:many|much|long|often|soon|come))\\b",
+            "^\\s*in what way\\b",
+            "^\\s*by what means\\b"
+          ]
+        },
+        {
+          "id": "en_q_which",
+          "kind": "question_word",
+          "label": "英文选择疑问词",
+          "why": "which 是**限定词**，不是代词：它要求从给定集合里选一个，但选什么由它修饰的名词决定（which phase → 问阶段，which document → 问文档）。\n所以它只标「这是个选择问」，不指向任何语义概念——指向了就会把「Which phase」判成取义，那是把限定词当名词。",
+          "any": [
+            "^\\s*which\\b",
+            "\\bwhich of\\b"
+          ]
+        },
+        {
+          "id": "en_q_what",
+          "kind": "question_word",
+          "label": "英文泛问疑问词",
+          "why": "what 是 **pro-form**（代词形式），本身没有语义内容，靠后面的名词获得内容：what date → 时间，what approach → 方法，what status → 状态。\n所以它只作为**疑问焦点标记**存在，不指向任何概念。\n指向了会怎样：659 里几乎每题都是 What 开头，每条都往 cognition 砸 3.0 分，cognition 直接压掉所有语义信号，精度从 74% 掉到 57%。这不是语法写错，是路由把 pro-form 当成了实词。",
+          "any": [
+            "^\\s*what\\b(?!\\s+(?:date|day|time|deadline|duration|number|amount|count))"
+          ]
+        },
+        {
+          "id": "en_date_format_inline",
+          "kind": "format",
+          "label": "英文日期格式标记（句中）",
+          "short_circuit": true,
+          "points_to": [
+            "time",
+            "time_when"
+          ],
+          "why": "(YYYY-MM-DD) 紧贴疑问词或名词，出现在题干中间——格式是问题对象的限定，说明问的就是这个日期本身。\n实测：temporal 142 题 FMT 在句中，multi_hop 只有 3 题。",
+          "all": [
+            "\\(\\s*yyyy-mm-dd(?:\\s+hh:mm)?\\s*\\)(?!\\s*[?.!]?\\s*$)"
+          ]
+        },
+        {
+          "id": "en_date_format_trailing",
+          "kind": "format",
+          "label": "英文日期格式标记（句末）",
+          "short_circuit": false,
+          "points_to": [
+            "hop",
+            "compound"
+          ],
+          "why": "(YYYY-MM-DD) 单独挂在句末，是**答案格式声明**，不是问题类型标记。\n这个位置的格式标记说明：问题本身是复合的（问的是流程里的某一环），只是要求答案输出成日期格式，所以把格式约束甩到句末。\n实测：multi_hop 31 题 FMT 在句末，temporal 只有 6 题。",
+          "all": [
+            "\\(\\s*yyyy-mm-dd(?:\\s+hh:mm)?\\s*\\)\\s*[?.!]?\\s*$"
+          ]
+        },
+        {
+          "id": "en_clause_temporal",
+          "kind": "clause",
+          "label": "英文时间从句",
+          "why": "before/after/until/since/as soon as 引出时间分句，两个时点各在一个文档里。",
+          "any": [
+            "\\b(?:before|after|until|till|since|whenever|as soon as|by the time)\\b"
+          ]
+        },
+        {
+          "id": "en_clause_conditional",
+          "kind": "clause",
+          "label": "英文条件从句",
+          "why": "if/unless/once/provided 引出条件分句，条件和结果各在一个文档里。",
+          "any": [
+            "\\b(?:if|unless|once|provided|providing|assuming|in case|on condition)\\b"
+          ]
+        },
+        {
+          "id": "en_clause_concessive",
+          "kind": "clause",
+          "label": "英文让步从句",
+          "why": "although/though/whereas/while 引出让步或对比分句，两个判断各在一处。",
+          "any": [
+            "\\b(?:although|though|even though|whereas|while|whilst|despite|in spite of)\\b"
+          ]
+        },
+        {
+          "id": "en_clause_causal",
+          "kind": "clause",
+          "label": "英文原因从句",
+          "why": "because/since/due to 引出原因分句，原因和结果常在不同文档。",
+          "any": [
+            "\\b(?:because|since|due to|owing to|as a result of|on account of)\\b"
+          ]
+        },
+        {
+          "id": "en_clause_purpose",
+          "kind": "clause",
+          "label": "英文目的从句",
+          "why": "so that/in order to 引出目的分句，目的和动作常在不同文档。",
+          "any": [
+            "\\b(?:so that|in order to|so as to|for the purpose of|with the aim of)\\b"
+          ]
+        },
+        {
+          "id": "en_clause_relative",
+          "kind": "clause",
+          "label": "英文关系从句",
+          "why": "which/that/who/whose/where + 谓语 引出定语从句。定语从句里还有一个完整断言，答案可能要分两处取。",
+          "any": [
+            "\\b(?:which|that|who|whom|whose|where)\\s+(?:is|are|was|were|will|would|has|have|had|does|do|did|should|can|could|must|may|might|needs?)\\b"
+          ]
+        },
+        {
+          "id": "en_clause_nominal",
+          "kind": "clause",
+          "label": "英文名词性从句",
+          "why": "whether/what/that 引导的名词性从句，本身就是一条待验证的断言。",
+          "any": [
+            "\\b(?:whether|what|that)\\s+(?:the\\s+)?\\w+\\s+(?:is|are|was|were|will|would|should|can|could|must|may|might)\\b"
+          ]
+        },
+        {
+          "id": "en_parallel_clause",
+          "kind": "parallel",
+          "label": "英文并列分句",
+          "why": "and/or/but/yet + 主语 + 谓语，两个分句各是一个断言。",
+          "any": [
+            "\\b(?:and|or|but|yet|so)\\s+(?:the\\s+)?\\w+\\s+(?:is|are|was|were|will|would|has|have|had|does|do|did|should|can|could|must|may|might)\\b"
+          ]
+        },
+        {
+          "id": "en_parallel_predicate",
+          "kind": "parallel",
+          "label": "英文并列谓语",
+          "why": "and/or 连接两个谓语（stamped and lands / logged and verified），每个并列项都是独立断言。",
+          "any": [
+            "\\b(?:and|or)\\s+\\w+(?:ed|ing|s)\\b"
+          ]
+        },
+        {
+          "id": "en_parallel_infinitive",
+          "kind": "parallel",
+          "label": "英文并列不定式",
+          "why": "to X and Y：两个动作并列，各可能在不同文档。",
+          "any": [
+            "\\bto\\s+\\w+\\s+(?:and|or)\\s+\\w+\\b"
+          ]
+        },
+        {
+          "id": "en_parallel_np",
+          "kind": "parallel",
+          "label": "英文并列名词短语",
+          "why": "the X and the Y：两个带定冠词的名词短语并列，指向两个不同对象。",
+          "any": [
+            "\\b(?:the|a|an)\\s+[\\w-]+\\s+(?:and|or)\\s+(?:the|a|an)\\s+[\\w-]+\\b"
+          ]
+        },
+        {
+          "id": "en_nonfinite_infinitive",
+          "kind": "nonfinite",
+          "label": "英文不定式短语",
+          "why": "to + 动词，作定语或状语，不构成独立分句。",
+          "any": [
+            "\\bto\\s+(?:be\\s+)?\\w+\\b"
+          ]
+        },
+        {
+          "id": "en_nonfinite_participle",
+          "kind": "nonfinite",
+          "label": "英文分词短语",
+          "why": "过去分词/现在分词作后置定语，修饰前面的名词。",
+          "any": [
+            "\\b\\w+(?:ed|en)\\s+(?:the|a|an|by|in|for|to|from|with|under|as)\\b"
+          ]
+        },
+        {
+          "id": "en_nonfinite_gerund",
+          "kind": "nonfinite",
+          "label": "英文动名词短语",
+          "why": "介词 + doing，动名词短语作宾语，是名词性成分不是分句。",
+          "any": [
+            "\\b(?:for|in|by|after|before|without|of)\\s+\\w+ing\\b"
+          ]
+        },
+        {
+          "id": "en_pp_locative",
+          "kind": "pp",
+          "label": "英文定位介词短语",
+          "why": "in/during/under/within the X phase——指向某个阶段或环节，是定位不是问题。",
+          "any": [
+            "\\b(?:in|during|under|within|inside|across)\\s+the\\s+[\\w\\s-]{0,30}?\\b(?:phase|stage|cycle|gate|window|milestone|period|step|iteration|sprint)\\b"
+          ]
+        },
+        {
+          "id": "en_pp_source",
+          "kind": "pp",
+          "label": "英文来源介词短语",
+          "why": "according to / as per / from the X——点名依据哪份材料，说明答案在那份材料里。",
+          "any": [
+            "\\b(?:according to|as per|per the|from the)\\b"
+          ]
+        },
+        {
+          "id": "en_pp_purpose",
+          "kind": "pp",
+          "label": "英文目的介词短语",
+          "why": "for the X——说明为哪个目标服务，是限定不是问题。",
+          "any": [
+            "\\bfor\\s+the\\s+[\\w\\s-]{0,30}?\\b(?:phase|stage|cycle|gate|milestone|purpose|reason|benefit)\\b"
+          ]
+        },
+        {
+          "id": "en_constraint_universal",
+          "kind": "constraint",
+          "label": "英文全量限定",
+          "points_to": [
+            "cognition",
+            "mention"
+          ],
+          "why": "each/every/all/any/both/entire——要求覆盖全部成员，文档常给不全。",
+          "any": [
+            "\\b(?:each|every|all|any|both|entire|whole|every single)\\b"
+          ]
+        },
+        {
+          "id": "en_constraint_exact",
+          "kind": "constraint",
+          "label": "英文精确要求",
+          "points_to": [
+            "cognition",
+            "accuracy"
+          ],
+          "why": "exact/precise/specific/explicitly——要求精确值，文档常只给大概。",
+          "any": [
+            "\\b(?:exact|exactly|precise|precisely|specific|specifically|explicitly|verbatim|literally)\\b"
+          ]
+        },
+        {
+          "id": "en_constraint_source",
+          "kind": "constraint",
+          "label": "英文出处限定",
+          "points_to": [
+            "cognition",
+            "accuracy"
+          ],
+          "why": "according to / as per——要求给出处，出处不对等于没答。",
+          "any": [
+            "\\b(?:according to|as per|per the|per)\\b"
+          ]
+        },
+        {
+          "id": "en_constraint_exclusion",
+          "kind": "constraint",
+          "label": "英文排除限定",
+          "points_to": [
+            "cognition",
+            "mention"
+          ],
+          "why": "without/except/excluding/other than——要求排除某些成员，排除条件文档常没写。",
+          "any": [
+            "\\b(?:without|except|excluding|other than|apart from|rather than|instead of)\\b"
+          ]
+        },
+        {
+          "id": "en_comparison",
+          "kind": "comparison",
+          "label": "英文比较结构",
+          "points_to": [
+            "relation",
+            "comparison"
+          ],
+          "why": "more than / as...as / the most——比较级和最高级预设两个以上对象。",
+          "any": [
+            "\\b(?:more|less|fewer|greater|higher|lower|better|worse|earlier|later|longer|shorter)\\s+than\\b",
+            "\\bas\\s+\\w+\\s+as\\b",
+            "\\bthe\\s+(?:most|least|best|worst|highest|lowest|first|last)\\b"
+          ]
+        },
+        {
+          "id": "en_sequence",
+          "kind": "sequence",
+          "label": "英文序位标记",
+          "points_to": [
+            "order",
+            "sequence"
+          ],
+          "why": "first/second/last/next/subsequent/prior——序位词预设一个有序序列。",
+          "any": [
+            "\\b(?:first|second|third|fourth|fifth|last|final|next|subsequent|prior|previous|initial|preceding|following)\\b"
+          ]
+        },
+        {
+          "id": "en_modality_requirement",
+          "kind": "modality",
+          "label": "英文情态要求",
+          "points_to": [
+            "volition",
+            "demand"
+          ],
+          "why": "should/must/shall/required to——情态动词表达义务或要求，问的是规范不是事实。",
+          "any": [
+            "\\b(?:should|must|shall|need to|needs to|required to|have to|has to|ought to|expected to|mandated)\\b"
+          ]
+        },
+        {
+          "id": "en_negation",
+          "kind": "negation",
+          "label": "英文否定标记",
+          "why": "not/never/no/none/neither——否定翻转断言方向，是标记不是概念。",
+          "any": [
+            "\\b(?:not|never|no|none|nothing|neither|nor|cannot|can't|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|won't|wouldn't|shouldn't)\\b"
+          ]
+        },
+        {
+          "id": "en_passive",
+          "kind": "voice",
+          "label": "英文被动语态",
+          "why": "be + 过去分词——被动句省略施动者，问「谁做的」时答案可能根本没写。",
+          "any": [
+            "\\b(?:is|are|was|were|be|been|being)\\s+\\w+(?:ed|en)\\b"
+          ]
+        }
+      ]
+    },
+    "dialect": {
+      "zh": {
+        "通假字": {
+          "不亦说乎": "不亦悦乎",
+          "蚤起": "早起",
+          "蚤上": "早上",
+          "蚤晚": "早晚",
+          "女何": "汝何",
+          "反家": "返家",
+          "知之为知": "知之为智",
+          "要之": "邀之",
+          "亡何": "无何",
+          "见龙在田": "现龙在田"
+        },
+        "倒装": [
+          [
+            "何\\s*(\\S{1,4})\\s*之有",
+            "有何\\1"
+          ],
+          [
+            "时不我待",
+            "时间不待我"
+          ],
+          [
+            "(\\S{1,4})\\s*之\\s*不\\s*(\\S{1,2})",
+            "不\\2\\1"
+          ],
+          [
+            "(\\S{1,2})\\s*不\\s*\\1\\s*[？?]",
+            "是否\\1？"
+          ],
+          [
+            "是不是",
+            "是否是"
+          ],
+          [
+            "有没有",
+            "是否有"
+          ],
+          [
+            "能不能",
+            "是否能"
+          ],
+          [
+            "要不要",
+            "是否需要"
+          ]
+        ],
+        "口语": {
+          "啥时候": "什么时候",
+          "啥时间": "什么时间",
+          "多会儿": "什么时候",
+          "啥": "什么",
+          "咋办": "怎么办",
+          "咋样": "怎么样",
+          "咋": "怎么",
+          "甭管": "不用管",
+          "甭": "不用",
+          "嘛": "吗",
+          "呗": "吧",
+          "这会儿": "现在",
+          "那会儿": "那时",
+          "头儿": "负责人",
+          "搞定": "完成",
+          "整明白": "弄清楚",
+          "弄明白": "弄清楚"
+        },
+        "错别字": [
+          [
+            "([做跑写说唱])\\s*的\\s*([很好快慢对])",
+            "\\1得\\2"
+          ],
+          [
+            "([做跑写说唱])\\s*地\\s*([很好快慢对])",
+            "\\1得\\2"
+          ],
+          [
+            "([快慢认真仔细])\\s*的\\s*([做跑写说完成])",
+            "\\1地\\2"
+          ]
+        ]
+      },
+      "en": {
+        "缩写": {
+          "what's": "what is",
+          "where's": "where is",
+          "who's": "who is",
+          "when's": "when is",
+          "how's": "how is",
+          "that's": "that is",
+          "there's": "there is",
+          "it's": "it is",
+          "let's": "let us",
+          "i'm": "i am",
+          "i've": "i have",
+          "i'd": "i would",
+          "i'll": "i will",
+          "can't": "cannot",
+          "won't": "will not",
+          "don't": "do not",
+          "doesn't": "does not",
+          "didn't": "did not",
+          "isn't": "is not",
+          "aren't": "are not",
+          "wasn't": "was not",
+          "weren't": "were not",
+          "hasn't": "has not",
+          "haven't": "have not",
+          "hadn't": "had not",
+          "wouldn't": "would not",
+          "couldn't": "could not",
+          "shouldn't": "should not",
+          "mustn't": "must not",
+          "we're": "we are",
+          "they're": "they are",
+          "you're": "you are",
+          "we've": "we have",
+          "they've": "they have",
+          "you've": "you have"
+        },
+        "口语": {
+          "gonna": "going to",
+          "wanna": "want to",
+          "gotta": "got to",
+          "kinda": "kind of",
+          "sorta": "sort of",
+          "outta": "out of",
+          "ain't": "is not",
+          "y'all": "you all",
+          "cuz": "because",
+          "dunno": "do not know",
+          "lemme": "let me",
+          "gimme": "give me",
+          "c'mon": "come on",
+          "hafta": "have to",
+          "oughta": "ought to"
+        },
+        "拼写变体": {
+          "colour": "color",
+          "favour": "favor",
+          "behaviour": "behavior",
+          "organisation": "organization",
+          "analyse": "analyze",
+          "centre": "center",
+          "defence": "defense",
+          "licence": "license",
+          "programme": "program",
+          "travelling": "traveling",
+          "cancelled": "canceled",
+          "grey": "gray",
+          "cheque": "check",
+          "kerb": "curb",
+          "tyre": "tire",
+          "aluminium": "aluminum",
+          "catalogue": "catalog",
+          "dialogue": "dialog",
+          "labour": "labor",
+          "neighbour": "neighbor",
+          "honour": "honor",
+          "rumour": "rumor",
+          "humour": "humor",
+          "theatre": "theater",
+          "metre": "meter",
+          "litre": "liter",
+          "fibre": "fiber",
+          "modelling": "modeling"
+        },
+        "缩写词": {
+          "approx.": "approximately",
+          "e.g.": "for example",
+          "i.e.": "that is",
+          "etc.": "and so on",
+          "vs.": "versus",
+          "w/": "with",
+          "w/o": "without",
+          "&": "and"
+        }
+      }
+    }
+  },
+  "evaluation": {
+    "lexicon": {
+      "l0": 9,
+      "l1": 27,
+      "zh_words": 193,
+      "en_words": 195,
+      "dup_words": 0
+    },
+    "syntax_659": {
+      "rules": 37,
+      "covered": 659,
+      "total": 659,
+      "per_rule": {
+        "en_q_what": {
+          "abstention": 79,
+          "knowledge_update": 86,
+          "multi_hop": 106,
+          "temporal": 69,
+          "term_ambiguity": 60,
+          "user_implicit": 33
+        },
+        "en_q_who": {
+          "abstention": 39,
+          "multi_hop": 13,
+          "term_ambiguity": 12,
+          "user_implicit": 6
+        },
+        "en_clause_relative": {
+          "abstention": 35,
+          "multi_hop": 17,
+          "temporal": 1,
+          "term_ambiguity": 7,
+          "user_implicit": 5
+        },
+        "en_nonfinite_participle": {
+          "abstention": 70,
+          "knowledge_update": 7,
+          "multi_hop": 83,
+          "temporal": 82,
+          "term_ambiguity": 16,
+          "user_implicit": 15
+        },
+        "en_constraint_universal": {
+          "abstention": 2,
+          "multi_hop": 4,
+          "temporal": 8,
+          "user_implicit": 3
+        },
+        "en_nonfinite_infinitive": {
+          "abstention": 19,
+          "knowledge_update": 12,
+          "multi_hop": 91,
+          "temporal": 98,
+          "term_ambiguity": 25,
+          "user_implicit": 21
+        },
+        "en_constraint_exact": {
+          "abstention": 42,
+          "multi_hop": 8,
+          "temporal": 10,
+          "term_ambiguity": 3,
+          "user_implicit": 1
+        },
+        "en_modality_requirement": {
+          "abstention": 8,
+          "multi_hop": 53,
+          "temporal": 82,
+          "term_ambiguity": 4,
+          "user_implicit": 11
+        },
+        "en_passive": {
+          "abstention": 24,
+          "knowledge_update": 2,
+          "multi_hop": 59,
+          "temporal": 61,
+          "term_ambiguity": 5,
+          "user_implicit": 4
+        },
+        "en_sequence": {
+          "abstention": 7,
+          "knowledge_update": 3,
+          "multi_hop": 19,
+          "temporal": 16,
+          "term_ambiguity": 4,
+          "user_implicit": 4
+        },
+        "en_pp_locative": {
+          "abstention": 8,
+          "knowledge_update": 1,
+          "multi_hop": 29,
+          "temporal": 3,
+          "term_ambiguity": 16,
+          "user_implicit": 11
+        },
+        "en_parallel_predicate": {
+          "abstention": 6,
+          "knowledge_update": 9,
+          "multi_hop": 12,
+          "temporal": 10,
+          "term_ambiguity": 3,
+          "user_implicit": 2
+        },
+        "en_clause_conditional": {
+          "abstention": 4,
+          "multi_hop": 7,
+          "temporal": 3,
+          "term_ambiguity": 1
+        },
+        "en_nonfinite_gerund": {
+          "abstention": 26,
+          "knowledge_update": 56,
+          "multi_hop": 39,
+          "temporal": 14,
+          "term_ambiguity": 11,
+          "user_implicit": 2
+        },
+        "en_clause_nominal": {
+          "abstention": 6,
+          "knowledge_update": 7,
+          "multi_hop": 37,
+          "term_ambiguity": 3
+        },
+        "en_clause_causal": {
+          "abstention": 1,
+          "multi_hop": 3,
+          "term_ambiguity": 1
+        },
+        "en_pp_source": {
+          "abstention": 4,
+          "multi_hop": 7,
+          "temporal": 9,
+          "term_ambiguity": 1
+        },
+        "en_parallel_clause": {
+          "abstention": 1,
+          "multi_hop": 1,
+          "temporal": 3
+        },
+        "en_clause_temporal": {
+          "abstention": 5,
+          "knowledge_update": 1,
+          "multi_hop": 30,
+          "temporal": 2,
+          "term_ambiguity": 3,
+          "user_implicit": 2
+        },
+        "en_pp_purpose": {
+          "abstention": 2,
+          "knowledge_update": 1,
+          "multi_hop": 8,
+          "user_implicit": 6
+        },
+        "en_comparison": {
+          "abstention": 1,
+          "multi_hop": 3,
+          "temporal": 4
+        },
+        "en_negation": {
+          "abstention": 1,
+          "knowledge_update": 1,
+          "multi_hop": 4,
+          "temporal": 2
+        },
+        "en_q_how": {
+          "knowledge_update": 2,
+          "term_ambiguity": 3,
+          "user_implicit": 1
+        },
+        "en_constraint_source": {
+          "knowledge_update": 1,
+          "multi_hop": 7,
+          "temporal": 10,
+          "term_ambiguity": 1
+        },
+        "en_q_when": {
+          "knowledge_update": 1,
+          "multi_hop": 63,
+          "temporal": 75,
+          "term_ambiguity": 23,
+          "user_implicit": 1
+        },
+        "en_q_which": {
+          "knowledge_update": 1,
+          "multi_hop": 7,
+          "term_ambiguity": 1,
+          "user_implicit": 1
+        },
+        "en_constraint_exclusion": {
+          "knowledge_update": 1,
+          "multi_hop": 3,
+          "user_implicit": 1
+        },
+        "en_date_format_trailing": {
+          "multi_hop": 31,
+          "temporal": 6
+        },
+        "en_q_where": {
+          "multi_hop": 4
+        },
+        "en_date_format_inline": {
+          "multi_hop": 3,
+          "temporal": 142
+        },
+        "en_clause_concessive": {
+          "multi_hop": 1
+        },
+        "en_q_how_many": {
+          "term_ambiguity": 1
+        },
+        "en_first_person": {
+          "user_implicit": 47
+        },
+        "en_q_why": {},
+        "en_clause_purpose": {},
+        "en_parallel_infinitive": {},
+        "en_parallel_np": {}
+      }
+    },
+    "dialect_samples": {
+      "samples": 22,
+      "raw_hit": 15,
+      "std_hit": 16,
+      "norm_hit": 16,
+      "rescued": 3
+    },
+    "end_to_end_659": {
+      "routed": 659,
+      "correct": 446,
+      "total": 659,
+      "no_task_pred": 32,
+      "coverage": 1.0,
+      "precision": 0.6768,
+      "e2e": 0.6768,
+      "with_signal": {
+        "n": 648,
+        "correct": 436,
+        "precision": 0.6728
+      },
+      "fallback": {
+        "rule": "no signal -> hop/compound -> multi_hop",
+        "n": 11,
+        "correct": 10,
+        "hit_rate": 0.9091
+      }
+    }
+  },
+  "q_interface": {
+    "strategy_label": {
+      "extract_date": "日期",
+      "extract_entity": "实体（谁/哪个团队）",
+      "extract_value": "数值",
+      "extract_status": "状态（是否已定）",
+      "extract_rule": "规则",
+      "extract_method": "做法",
+      "extract_definition": "定义",
+      "extract_sequence": "顺序",
+      "extract_reason": "原因",
+      "extract_process": "流程",
+      "extract_preference": "偏好",
+      "summarize": "概述",
+      "compare": "比较",
+      "resolve_conflict": "消解冲突",
+      "self_reference": "本人相关"
+    },
+    "dialect_rules": [
+      {
+        "kind": "通假字",
+        "re": "不亦说乎",
+        "flags": "",
+        "rep": "不亦悦乎"
+      },
+      {
+        "kind": "通假字",
+        "re": "蚤起",
+        "flags": "",
+        "rep": "早起"
+      },
+      {
+        "kind": "通假字",
+        "re": "蚤上",
+        "flags": "",
+        "rep": "早上"
+      },
+      {
+        "kind": "通假字",
+        "re": "蚤晚",
+        "flags": "",
+        "rep": "早晚"
+      },
+      {
+        "kind": "通假字",
+        "re": "女何",
+        "flags": "",
+        "rep": "汝何"
+      },
+      {
+        "kind": "通假字",
+        "re": "反家",
+        "flags": "",
+        "rep": "返家"
+      },
+      {
+        "kind": "通假字",
+        "re": "知之为知",
+        "flags": "",
+        "rep": "知之为智"
+      },
+      {
+        "kind": "通假字",
+        "re": "要之",
+        "flags": "",
+        "rep": "邀之"
+      },
+      {
+        "kind": "通假字",
+        "re": "亡何",
+        "flags": "",
+        "rep": "无何"
+      },
+      {
+        "kind": "通假字",
+        "re": "见龙在田",
+        "flags": "",
+        "rep": "现龙在田"
+      },
+      {
+        "kind": "倒装",
+        "re": "何\\s*(\\S{1,4})\\s*之有",
+        "flags": "",
+        "rep": "有何\\1"
+      },
+      {
+        "kind": "倒装",
+        "re": "时不我待",
+        "flags": "",
+        "rep": "时间不待我"
+      },
+      {
+        "kind": "倒装",
+        "re": "(\\S{1,4})\\s*之\\s*不\\s*(\\S{1,2})",
+        "flags": "",
+        "rep": "不\\2\\1"
+      },
+      {
+        "kind": "倒装",
+        "re": "(\\S{1,2})\\s*不\\s*\\1\\s*[？?]",
+        "flags": "",
+        "rep": "是否\\1？"
+      },
+      {
+        "kind": "倒装",
+        "re": "是不是",
+        "flags": "",
+        "rep": "是否是"
+      },
+      {
+        "kind": "倒装",
+        "re": "有没有",
+        "flags": "",
+        "rep": "是否有"
+      },
+      {
+        "kind": "倒装",
+        "re": "能不能",
+        "flags": "",
+        "rep": "是否能"
+      },
+      {
+        "kind": "倒装",
+        "re": "要不要",
+        "flags": "",
+        "rep": "是否需要"
+      },
+      {
+        "kind": "口语",
+        "re": "啥时候",
+        "flags": "",
+        "rep": "什么时候"
+      },
+      {
+        "kind": "口语",
+        "re": "啥时间",
+        "flags": "",
+        "rep": "什么时间"
+      },
+      {
+        "kind": "口语",
+        "re": "多会儿",
+        "flags": "",
+        "rep": "什么时候"
+      },
+      {
+        "kind": "口语",
+        "re": "这会儿",
+        "flags": "",
+        "rep": "现在"
+      },
+      {
+        "kind": "口语",
+        "re": "那会儿",
+        "flags": "",
+        "rep": "那时"
+      },
+      {
+        "kind": "口语",
+        "re": "整明白",
+        "flags": "",
+        "rep": "弄清楚"
+      },
+      {
+        "kind": "口语",
+        "re": "弄明白",
+        "flags": "",
+        "rep": "弄清楚"
+      },
+      {
+        "kind": "口语",
+        "re": "咋办",
+        "flags": "",
+        "rep": "怎么办"
+      },
+      {
+        "kind": "口语",
+        "re": "咋样",
+        "flags": "",
+        "rep": "怎么样"
+      },
+      {
+        "kind": "口语",
+        "re": "甭管",
+        "flags": "",
+        "rep": "不用管"
+      },
+      {
+        "kind": "口语",
+        "re": "头儿",
+        "flags": "",
+        "rep": "负责人"
+      },
+      {
+        "kind": "口语",
+        "re": "搞定",
+        "flags": "",
+        "rep": "完成"
+      },
+      {
+        "kind": "口语",
+        "re": "啥",
+        "flags": "",
+        "rep": "什么"
+      },
+      {
+        "kind": "口语",
+        "re": "咋",
+        "flags": "",
+        "rep": "怎么"
+      },
+      {
+        "kind": "口语",
+        "re": "甭",
+        "flags": "",
+        "rep": "不用"
+      },
+      {
+        "kind": "口语",
+        "re": "嘛",
+        "flags": "",
+        "rep": "吗"
+      },
+      {
+        "kind": "口语",
+        "re": "呗",
+        "flags": "",
+        "rep": "吧"
+      },
+      {
+        "kind": "错别字",
+        "re": "([做跑写说唱])\\s*的\\s*([很好快慢对])",
+        "flags": "",
+        "rep": "\\1得\\2"
+      },
+      {
+        "kind": "错别字",
+        "re": "([做跑写说唱])\\s*地\\s*([很好快慢对])",
+        "flags": "",
+        "rep": "\\1得\\2"
+      },
+      {
+        "kind": "错别字",
+        "re": "([快慢认真仔细])\\s*的\\s*([做跑写说完成])",
+        "flags": "",
+        "rep": "\\1地\\2"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bshouldn't\\b",
+        "flags": "i",
+        "rep": "should not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwouldn't\\b",
+        "flags": "i",
+        "rep": "would not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bcouldn't\\b",
+        "flags": "i",
+        "rep": "could not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwhere's\\b",
+        "flags": "i",
+        "rep": "where is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bthere's\\b",
+        "flags": "i",
+        "rep": "there is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bdoesn't\\b",
+        "flags": "i",
+        "rep": "does not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bweren't\\b",
+        "flags": "i",
+        "rep": "were not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bhaven't\\b",
+        "flags": "i",
+        "rep": "have not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bmustn't\\b",
+        "flags": "i",
+        "rep": "must not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bthey're\\b",
+        "flags": "i",
+        "rep": "they are"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bthey've\\b",
+        "flags": "i",
+        "rep": "they have"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwhat's\\b",
+        "flags": "i",
+        "rep": "what is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwhen's\\b",
+        "flags": "i",
+        "rep": "when is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bthat's\\b",
+        "flags": "i",
+        "rep": "that is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bdidn't\\b",
+        "flags": "i",
+        "rep": "did not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\baren't\\b",
+        "flags": "i",
+        "rep": "are not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwasn't\\b",
+        "flags": "i",
+        "rep": "was not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bhasn't\\b",
+        "flags": "i",
+        "rep": "has not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bhadn't\\b",
+        "flags": "i",
+        "rep": "had not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\byou're\\b",
+        "flags": "i",
+        "rep": "you are"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\byou've\\b",
+        "flags": "i",
+        "rep": "you have"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwho's\\b",
+        "flags": "i",
+        "rep": "who is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bhow's\\b",
+        "flags": "i",
+        "rep": "how is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\blet's\\b",
+        "flags": "i",
+        "rep": "let us"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bcan't\\b",
+        "flags": "i",
+        "rep": "cannot"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwon't\\b",
+        "flags": "i",
+        "rep": "will not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bdon't\\b",
+        "flags": "i",
+        "rep": "do not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bisn't\\b",
+        "flags": "i",
+        "rep": "is not"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwe're\\b",
+        "flags": "i",
+        "rep": "we are"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bwe've\\b",
+        "flags": "i",
+        "rep": "we have"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bit's\\b",
+        "flags": "i",
+        "rep": "it is"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bi've\\b",
+        "flags": "i",
+        "rep": "i have"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bi'll\\b",
+        "flags": "i",
+        "rep": "i will"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bi'm\\b",
+        "flags": "i",
+        "rep": "i am"
+      },
+      {
+        "kind": "缩写",
+        "re": "\\bi'd\\b",
+        "flags": "i",
+        "rep": "i would"
+      },
+      {
+        "kind": "口语",
+        "re": "\\boughta\\b",
+        "flags": "i",
+        "rep": "ought to"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bgonna\\b",
+        "flags": "i",
+        "rep": "going to"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bwanna\\b",
+        "flags": "i",
+        "rep": "want to"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bgotta\\b",
+        "flags": "i",
+        "rep": "got to"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bkinda\\b",
+        "flags": "i",
+        "rep": "kind of"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bsorta\\b",
+        "flags": "i",
+        "rep": "sort of"
+      },
+      {
+        "kind": "口语",
+        "re": "\\boutta\\b",
+        "flags": "i",
+        "rep": "out of"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bain't\\b",
+        "flags": "i",
+        "rep": "is not"
+      },
+      {
+        "kind": "口语",
+        "re": "\\by'all\\b",
+        "flags": "i",
+        "rep": "you all"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bdunno\\b",
+        "flags": "i",
+        "rep": "do not know"
+      },
+      {
+        "kind": "口语",
+        "re": "\\blemme\\b",
+        "flags": "i",
+        "rep": "let me"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bgimme\\b",
+        "flags": "i",
+        "rep": "give me"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bc'mon\\b",
+        "flags": "i",
+        "rep": "come on"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bhafta\\b",
+        "flags": "i",
+        "rep": "have to"
+      },
+      {
+        "kind": "口语",
+        "re": "\\bcuz\\b",
+        "flags": "i",
+        "rep": "because"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\borganisation\\b",
+        "flags": "i",
+        "rep": "organization"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\btravelling\\b",
+        "flags": "i",
+        "rep": "traveling"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bbehaviour\\b",
+        "flags": "i",
+        "rep": "behavior"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bprogramme\\b",
+        "flags": "i",
+        "rep": "program"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bcancelled\\b",
+        "flags": "i",
+        "rep": "canceled"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\baluminium\\b",
+        "flags": "i",
+        "rep": "aluminum"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bcatalogue\\b",
+        "flags": "i",
+        "rep": "catalog"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bneighbour\\b",
+        "flags": "i",
+        "rep": "neighbor"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bmodelling\\b",
+        "flags": "i",
+        "rep": "modeling"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bdialogue\\b",
+        "flags": "i",
+        "rep": "dialog"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\banalyse\\b",
+        "flags": "i",
+        "rep": "analyze"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bdefence\\b",
+        "flags": "i",
+        "rep": "defense"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\blicence\\b",
+        "flags": "i",
+        "rep": "license"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\btheatre\\b",
+        "flags": "i",
+        "rep": "theater"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bcolour\\b",
+        "flags": "i",
+        "rep": "color"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bfavour\\b",
+        "flags": "i",
+        "rep": "favor"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bcentre\\b",
+        "flags": "i",
+        "rep": "center"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bcheque\\b",
+        "flags": "i",
+        "rep": "check"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\blabour\\b",
+        "flags": "i",
+        "rep": "labor"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bhonour\\b",
+        "flags": "i",
+        "rep": "honor"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\brumour\\b",
+        "flags": "i",
+        "rep": "rumor"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bhumour\\b",
+        "flags": "i",
+        "rep": "humor"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bmetre\\b",
+        "flags": "i",
+        "rep": "meter"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\blitre\\b",
+        "flags": "i",
+        "rep": "liter"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bfibre\\b",
+        "flags": "i",
+        "rep": "fiber"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bgrey\\b",
+        "flags": "i",
+        "rep": "gray"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\bkerb\\b",
+        "flags": "i",
+        "rep": "curb"
+      },
+      {
+        "kind": "拼写变体",
+        "re": "\\btyre\\b",
+        "flags": "i",
+        "rep": "tire"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\bapprox\\.\\b",
+        "flags": "i",
+        "rep": "approximately"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\be\\.g\\.\\b",
+        "flags": "i",
+        "rep": "for example"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\bi\\.e\\.\\b",
+        "flags": "i",
+        "rep": "that is"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\betc\\.\\b",
+        "flags": "i",
+        "rep": "and so on"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\bvs\\.\\b",
+        "flags": "i",
+        "rep": "versus"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\bw/o\\b",
+        "flags": "i",
+        "rep": "without"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\bw/\\b",
+        "flags": "i",
+        "rep": "with"
+      },
+      {
+        "kind": "缩写词",
+        "re": "\\b\\&\\b",
+        "flags": "i",
+        "rep": "and"
+      }
+    ],
+    "synonym_groups": [
+      {
+        "id": "edge_case",
+        "canonical": "edge case",
+        "scope": "general",
+        "re": "\\b(?:boundary\\ conditions|boundary\\ condition|boundary\\ scenarios|boundary\\ scenario|extreme\\ scenarios|corner\\ scenarios|extreme\\ scenario|corner\\ scenario|edge\\ conditions|limit\\ scenarios|exception\\ cases|edge\\ condition|boundary\\ cases|limit\\ scenario|exception\\ case|boundary\\ case|extreme\\ cases|outlier\\ cases|corner\\ cases|extreme\\ case|outlier\\ case|corner\\ case|limit\\ cases|edge\\ cases|limit\\ case|edge\\ case)\\b",
+        "flags": "i"
+      },
+      {
+        "id": "deadline",
+        "canonical": "deadline",
+        "scope": "general",
+        "re": "\\b(?:completion\\ dates|completion\\ date|cut\\-off\\ dates|target\\ dates|cutoff\\ dates|cut\\-off\\ date|target\\ date|cutoff\\ date|due\\ dates|due\\ date|cut\\-off|cutoff)\\b",
+        "flags": "i"
+      },
+      {
+        "id": "owner",
+        "canonical": "owner",
+        "scope": "general",
+        "re": "\\b(?:directly\\ responsible\\ individual|responsible\\ party|accountable\\ party|responsible\\ owner|point\\ of\\ contact|poc|dri)\\b",
+        "flags": "i"
+      },
+      {
+        "id": "fallback",
+        "canonical": "fallback",
+        "scope": "general",
+        "re": "\\b(?:contingency\\ plan|secondary\\ option|backup\\ behaviour|fallback\\ option|backup\\ behavior|alternate\\ path|backup\\ plan|back\\-up)\\b",
+        "flags": "i"
+      },
+      {
+        "id": "finance_ops",
+        "canonical": "Finance Ops",
+        "scope": "corpus",
+        "re": "\\b(?:financial\\ operations|operational\\ finance|finance\\ workflows|finance\\ workflow|finance\\ ops)\\b",
+        "flags": "i"
+      }
+    ],
+    "word_to_strategy": {
+      "abstract": "summarize",
+      "according to": "extract_entity",
+      "afterwards": "extract_sequence",
+      "approach": "extract_method",
+      "as of now": "extract_value",
+      "at odds": "resolve_conflict",
+      "at present": "extract_value",
+      "at what time": "extract_date",
+      "backup": "extract_method",
+      "backup plan": "extract_method",
+      "before that": "extract_sequence",
+      "both be true": "resolve_conflict",
+      "brief": "summarize",
+      "by when": "extract_date",
+      "cannot both": "resolve_conflict",
+      "case": "extract_status",
+      "cases": "extract_status",
+      "circumstance": "extract_status",
+      "clash": "resolve_conflict",
+      "clause": "extract_rule",
+      "collate": "compare",
+      "compare": "compare",
+      "comparison": "compare",
+      "completion date": "extract_date",
+      "concise": "summarize",
+      "conflict": "resolve_conflict",
+      "constraint": "extract_rule",
+      "content": "extract_value",
+      "contingency": "extract_method",
+      "contradict": "resolve_conflict",
+      "contradiction": "resolve_conflict",
+      "contradictory": "resolve_conflict",
+      "contrast": "compare",
+      "control window": "extract_date",
+      "current": "extract_value",
+      "currently": "extract_value",
+      "cut-off": "extract_date",
+      "cutoff": "extract_date",
+      "data": "extract_value",
+      "date": "extract_date",
+      "deadline": "extract_date",
+      "define": "extract_definition",
+      "definition": "extract_definition",
+      "designated": "extract_value",
+      "detail": "extract_value",
+      "details": "extract_value",
+      "differ": "compare",
+      "difference": "compare",
+      "difference between": "compare",
+      "digest": "summarize",
+      "disagree": "resolve_conflict",
+      "disagreement": "resolve_conflict",
+      "discordant": "resolve_conflict",
+      "discrepancy": "resolve_conflict",
+      "due by": "extract_date",
+      "due date": "extract_date",
+      "duration": "extract_date",
+      "elapsed": "extract_date",
+      "environment id": "extract_entity",
+      "exact": "extract_value",
+      "exact number": "extract_entity",
+      "exactly": "extract_value",
+      "fallback": "extract_method",
+      "fallback plan": "extract_method",
+      "favor": "extract_preference",
+      "favorite": "extract_preference",
+      "favourite": "extract_preference",
+      "final date": "extract_date",
+      "final decision": "extract_entity",
+      "first": "extract_sequence",
+      "followed by": "extract_sequence",
+      "function as": "extract_entity",
+      "hash": "extract_entity",
+      "how do they": "extract_method",
+      "how does": "extract_method",
+      "how long": "extract_date",
+      "how many days": "extract_date",
+      "how many hours": "extract_date",
+      "in charge of": "extract_entity",
+      "in order": "extract_sequence",
+      "incline": "extract_preference",
+      "incompatible": "resolve_conflict",
+      "inconsistency": "resolve_conflict",
+      "inconsistent": "resolve_conflict",
+      "information": "extract_value",
+      "initial": "extract_sequence",
+      "initially": "extract_sequence",
+      "interval": "extract_date",
+      "last date": "extract_date",
+      "latest": "extract_value",
+      "location": "extract_entity",
+      "mandate": "extract_rule",
+      "meaning": "extract_definition",
+      "means of": "extract_method",
+      "mechanism": "extract_method",
+      "mention": "extract_entity",
+      "mentioned": "extract_entity",
+      "method": "extract_method",
+      "milestone": "extract_date",
+      "must": "extract_rule",
+      "mutually exclusive": "resolve_conflict",
+      "name of": "extract_entity",
+      "names of": "extract_entity",
+      "need to": "extract_rule",
+      "no later than": "extract_date",
+      "not both": "resolve_conflict",
+      "note that": "extract_entity",
+      "now": "extract_value",
+      "nowadays": "extract_value",
+      "occasion": "extract_date",
+      "on what date": "extract_date",
+      "originally": "extract_sequence",
+      "outline": "summarize",
+      "overview": "summarize",
+      "owner": "extract_entity",
+      "phase": "extract_date",
+      "point in time": "extract_date",
+      "policies": "extract_rule",
+      "policy": "extract_rule",
+      "position": "extract_entity",
+      "precise": "extract_value",
+      "prefer": "extract_preference",
+      "preference": "extract_preference",
+      "procedure": "extract_process",
+      "process": "extract_process",
+      "rather than": "extract_preference",
+      "reason": "extract_reason",
+      "recap": "summarize",
+      "record": "extract_value",
+      "refer to": "extract_entity",
+      "refers to": "extract_definition",
+      "regulation": "extract_rule",
+      "release build": "extract_entity",
+      "repository url": "extract_entity",
+      "required": "extract_rule",
+      "requirement": "extract_rule",
+      "requirements": "extract_rule",
+      "responsible for": "extract_entity",
+      "role": "extract_entity",
+      "roles": "extract_entity",
+      "rollout phase": "extract_date",
+      "root cause": "extract_reason",
+      "rule": "extract_rule",
+      "rules": "extract_rule",
+      "scenario": "extract_status",
+      "scenarios": "extract_status",
+      "sequence": "extract_sequence",
+      "shall": "extract_rule",
+      "situation": "extract_status",
+      "speak of": "extract_entity",
+      "specific": "extract_value",
+      "specified": "extract_value",
+      "stage": "extract_date",
+      "state": "extract_status",
+      "states": "extract_status",
+      "status": "extract_status",
+      "statuses": "extract_status",
+      "step": "extract_process",
+      "steps": "extract_process",
+      "still": "extract_value",
+      "strategy": "extract_method",
+      "subsequent": "extract_sequence",
+      "summarize": "summarize",
+      "summary": "summarize",
+      "synopsis": "summarize",
+      "target date": "extract_date",
+      "tendency": "extract_preference",
+      "the name of": "extract_entity",
+      "the names of": "extract_entity",
+      "then": "extract_sequence",
+      "time span": "extract_date",
+      "time window": "extract_date",
+      "timing": "extract_date",
+      "touch on": "extract_entity",
+      "up-to-date": "extract_value",
+      "verbatim": "extract_value",
+      "verified range": "extract_entity",
+      "version id": "extract_entity",
+      "versus": "compare",
+      "vs": "compare",
+      "way of": "extract_method",
+      "what causes": "extract_reason",
+      "what date": "extract_date",
+      "what day": "extract_date",
+      "what time": "extract_date",
+      "when": "extract_date",
+      "where": "extract_entity",
+      "whereabouts": "extract_entity",
+      "which date": "extract_date",
+      "which day": "extract_date",
+      "which location": "extract_entity",
+      "why": "extract_reason",
+      "willing": "extract_preference",
+      "workaround": "extract_method",
+      "would rather": "extract_preference",
+      "不一致": "resolve_conflict",
+      "不合": "resolve_conflict",
+      "不晚于": "extract_date",
+      "为什么": "extract_reason",
+      "为何": "extract_reason",
+      "之前": "extract_sequence",
+      "之后": "extract_sequence",
+      "互相矛盾": "resolve_conflict",
+      "什么叫": "extract_definition",
+      "什么日期": "extract_date",
+      "什么时候": "extract_date",
+      "什么时间": "extract_date",
+      "优先": "extract_preference",
+      "位置": "extract_entity",
+      "何处": "extract_entity",
+      "何日": "extract_date",
+      "何时": "extract_date",
+      "作用": "extract_entity",
+      "信息": "extract_value",
+      "倾向": "extract_preference",
+      "倾向于": "extract_preference",
+      "偏好": "extract_preference",
+      "做法": "extract_method",
+      "先后": "extract_sequence",
+      "兜底": "extract_method",
+      "共几天": "extract_date",
+      "具体": "extract_value",
+      "内容": "extract_value",
+      "写明": "extract_value",
+      "冲突": "resolve_conflict",
+      "准则": "extract_rule",
+      "准确": "extract_value",
+      "几号": "extract_date",
+      "几时": "extract_date",
+      "几月几": "extract_date",
+      "几月几号": "extract_date",
+      "几点": "extract_date",
+      "分期": "extract_date",
+      "初次": "extract_sequence",
+      "到期": "extract_date",
+      "制度": "extract_rule",
+      "办法": "extract_method",
+      "区别": "compare",
+      "历时": "extract_date",
+      "原因": "extract_reason",
+      "原文": "extract_value",
+      "原话": "extract_value",
+      "只字不提": "extract_entity",
+      "后备": "extract_method",
+      "含义": "extract_definition",
+      "周期": "extract_date",
+      "哪一天": "extract_date",
+      "哪儿": "extract_entity",
+      "哪天": "extract_date",
+      "哪里": "extract_entity",
+      "喜好": "extract_preference",
+      "备选": "extract_method",
+      "备选方案": "extract_method",
+      "多久": "extract_date",
+      "多少天": "extract_date",
+      "多长时间": "extract_date",
+      "大纲": "summarize",
+      "如今": "extract_value",
+      "如何实现": "extract_method",
+      "存放位置": "extract_entity",
+      "宁愿": "extract_preference",
+      "定义": "extract_definition",
+      "定位": "extract_entity",
+      "对不上": "resolve_conflict",
+      "对比": "compare",
+      "对照": "compare",
+      "小结": "summarize",
+      "局面": "extract_status",
+      "差异": "compare",
+      "差距": "compare",
+      "异同": "compare",
+      "归属": "extract_entity",
+      "归纳": "summarize",
+      "当下": "extract_value",
+      "当前": "extract_value",
+      "当口": "extract_date",
+      "必须": "extract_rule",
+      "怎么会": "extract_reason",
+      "怎么做的": "extract_method",
+      "总结": "summarize",
+      "情况": "extract_status",
+      "情形": "extract_status",
+      "意见相左": "resolve_conflict",
+      "愿意": "extract_preference",
+      "截止": "extract_date",
+      "截止日": "extract_date",
+      "所在地": "extract_entity",
+      "所有者": "extract_entity",
+      "手段": "extract_method",
+      "抵牾": "resolve_conflict",
+      "抵触": "resolve_conflict",
+      "担任": "extract_entity",
+      "持续": "extract_date",
+      "持续多久": "extract_date",
+      "指定": "extract_value",
+      "指定人": "extract_entity",
+      "接着": "extract_sequence",
+      "提到": "extract_entity",
+      "提及": "extract_entity",
+      "提要": "summarize",
+      "摘要": "summarize",
+      "政策": "extract_rule",
+      "数据": "extract_value",
+      "方式": "extract_method",
+      "方案": "extract_method",
+      "方法": "extract_method",
+      "日期": "extract_date",
+      "时候": "extract_date",
+      "时刻": "extract_date",
+      "时期": "extract_date",
+      "时机": "extract_date",
+      "时间点": "extract_date",
+      "时间窗": "extract_date",
+      "时限": "extract_date",
+      "明确": "extract_value",
+      "是什么意思": "extract_definition",
+      "更喜欢": "extract_preference",
+      "更想": "extract_preference",
+      "最初": "extract_sequence",
+      "最后期限": "extract_date",
+      "最新": "extract_value",
+      "最迟": "extract_date",
+      "期限": "extract_date",
+      "条款": "extract_rule",
+      "案例": "extract_status",
+      "概念": "extract_definition",
+      "概要": "summarize",
+      "概览": "summarize",
+      "概述": "summarize",
+      "步骤": "extract_process",
+      "比较": "compare",
+      "汇总": "summarize",
+      "流程": "extract_process",
+      "然后": "extract_sequence",
+      "状况": "extract_status",
+      "状态": "extract_status",
+      "环节": "extract_process",
+      "现在": "extract_value",
+      "现阶段": "extract_value",
+      "目前": "extract_value",
+      "相互矛盾": "resolve_conflict",
+      "相比": "compare",
+      "相较": "compare",
+      "眼下": "extract_value",
+      "眼下情况": "extract_value",
+      "矛盾": "resolve_conflict",
+      "硬性要求": "extract_rule",
+      "确切": "extract_value",
+      "程序": "extract_process",
+      "第一": "extract_sequence",
+      "简介": "summarize",
+      "简述": "summarize",
+      "精确": "extract_value",
+      "缘由": "extract_reason",
+      "职能": "extract_entity",
+      "职责": "extract_entity",
+      "自相矛盾": "resolve_conflict",
+      "要求": "extract_rule",
+      "规则": "extract_rule",
+      "规定": "extract_rule",
+      "角色": "extract_entity",
+      "记录": "extract_value",
+      "论及": "extract_entity",
+      "说法不一": "resolve_conflict",
+      "说起": "extract_entity",
+      "说起过": "extract_entity",
+      "谁负责": "extract_entity",
+      "谈及": "extract_entity",
+      "负责": "extract_entity",
+      "负责人": "extract_entity",
+      "资料": "extract_value",
+      "起初": "extract_sequence",
+      "起因": "extract_reason",
+      "过程": "extract_process",
+      "退路": "extract_method",
+      "途径": "extract_method",
+      "里程碑": "extract_date",
+      "间隔": "extract_date",
+      "阶段": "extract_date",
+      "阶段划分": "extract_date",
+      "降级方案": "extract_method",
+      "限期": "extract_date",
+      "随后": "extract_sequence",
+      "需求": "extract_rule",
+      "需要": "extract_rule",
+      "顺序": "extract_sequence",
+      "须得": "extract_rule",
+      "首次": "extract_sequence"
+    },
+    "word_to_concept": {
+      "abstract": "summarization",
+      "according to": "mention",
+      "afterwards": "sequence",
+      "approach": "approach",
+      "as of now": "present",
+      "at odds": "conflict",
+      "at present": "present",
+      "at what time": "time_when",
+      "backup": "fallback",
+      "backup plan": "fallback",
+      "before that": "sequence",
+      "both be true": "conflict",
+      "brief": "summarization",
+      "by when": "time_deadline",
+      "cannot both": "conflict",
+      "case": "situation",
+      "cases": "situation",
+      "circumstance": "situation",
+      "clash": "conflict",
+      "clause": "rule",
+      "collate": "comparison",
+      "compare": "comparison",
+      "comparison": "comparison",
+      "completion date": "time_deadline",
+      "concise": "summarization",
+      "conflict": "conflict",
+      "constraint": "rule",
+      "content": "information",
+      "contingency": "fallback",
+      "contradict": "conflict",
+      "contradiction": "conflict",
+      "contradictory": "conflict",
+      "contrast": "comparison",
+      "control window": "time_phase",
+      "current": "present",
+      "currently": "present",
+      "cut-off": "time_deadline",
+      "cutoff": "time_deadline",
+      "data": "information",
+      "date": "time_when",
+      "deadline": "time_deadline",
+      "define": "definition",
+      "definition": "definition",
+      "designated": "accuracy",
+      "detail": "information",
+      "details": "information",
+      "differ": "comparison",
+      "difference": "comparison",
+      "difference between": "comparison",
+      "digest": "summarization",
+      "disagree": "conflict",
+      "disagreement": "conflict",
+      "discordant": "conflict",
+      "discrepancy": "conflict",
+      "due by": "time_deadline",
+      "due date": "time_deadline",
+      "duration": "duration",
+      "elapsed": "duration",
+      "environment id": "mention",
+      "exact": "accuracy",
+      "exact number": "mention",
+      "exactly": "accuracy",
+      "fallback": "fallback",
+      "fallback plan": "fallback",
+      "favor": "preference",
+      "favorite": "preference",
+      "favourite": "preference",
+      "final date": "time_deadline",
+      "final decision": "mention",
+      "first": "sequence",
+      "followed by": "sequence",
+      "function as": "role",
+      "hash": "mention",
+      "how do they": "approach",
+      "how does": "approach",
+      "how long": "duration",
+      "how many days": "duration",
+      "how many hours": "duration",
+      "in charge of": "mention",
+      "in order": "sequence",
+      "incline": "preference",
+      "incompatible": "conflict",
+      "inconsistency": "conflict",
+      "inconsistent": "conflict",
+      "information": "information",
+      "initial": "sequence",
+      "initially": "sequence",
+      "interval": "duration",
+      "last date": "time_deadline",
+      "latest": "present",
+      "location": "place",
+      "mandate": "demand",
+      "meaning": "definition",
+      "means of": "approach",
+      "mechanism": "approach",
+      "mention": "mention",
+      "mentioned": "mention",
+      "method": "approach",
+      "milestone": "time_phase",
+      "must": "demand",
+      "mutually exclusive": "conflict",
+      "name of": "mention",
+      "names of": "mention",
+      "need to": "demand",
+      "no later than": "time_deadline",
+      "not both": "conflict",
+      "note that": "mention",
+      "now": "present",
+      "nowadays": "present",
+      "occasion": "timing",
+      "on what date": "time_when",
+      "originally": "sequence",
+      "outline": "summarization",
+      "overview": "summarization",
+      "owner": "mention",
+      "phase": "time_phase",
+      "point in time": "timing",
+      "policies": "rule",
+      "policy": "rule",
+      "position": "role",
+      "precise": "accuracy",
+      "prefer": "preference",
+      "preference": "preference",
+      "procedure": "process",
+      "process": "process",
+      "rather than": "preference",
+      "reason": "reason",
+      "recap": "summarization",
+      "record": "information",
+      "refer to": "mention",
+      "refers to": "definition",
+      "regulation": "rule",
+      "release build": "mention",
+      "repository url": "mention",
+      "required": "demand",
+      "requirement": "demand",
+      "requirements": "demand",
+      "responsible for": "mention",
+      "role": "role",
+      "roles": "role",
+      "rollout phase": "time_phase",
+      "root cause": "reason",
+      "rule": "rule",
+      "rules": "rule",
+      "scenario": "situation",
+      "scenarios": "situation",
+      "sequence": "sequence",
+      "shall": "demand",
+      "situation": "situation",
+      "speak of": "mention",
+      "specific": "accuracy",
+      "specified": "accuracy",
+      "stage": "time_phase",
+      "state": "situation",
+      "states": "situation",
+      "status": "situation",
+      "statuses": "situation",
+      "step": "process",
+      "steps": "process",
+      "still": "present",
+      "strategy": "approach",
+      "subsequent": "sequence",
+      "summarize": "summarization",
+      "summary": "summarization",
+      "synopsis": "summarization",
+      "target date": "time_deadline",
+      "tendency": "preference",
+      "the name of": "mention",
+      "the names of": "mention",
+      "then": "sequence",
+      "time span": "duration",
+      "time window": "time_phase",
+      "timing": "timing",
+      "touch on": "mention",
+      "up-to-date": "present",
+      "verbatim": "accuracy",
+      "verified range": "mention",
+      "version id": "mention",
+      "versus": "comparison",
+      "vs": "comparison",
+      "way of": "approach",
+      "what causes": "reason",
+      "what date": "time_when",
+      "what day": "time_when",
+      "what time": "time_when",
+      "when": "time_when",
+      "where": "place",
+      "whereabouts": "place",
+      "which date": "time_when",
+      "which day": "time_when",
+      "which location": "place",
+      "why": "reason",
+      "willing": "preference",
+      "workaround": "fallback",
+      "would rather": "preference",
+      "不一致": "conflict",
+      "不合": "conflict",
+      "不晚于": "time_deadline",
+      "为什么": "reason",
+      "为何": "reason",
+      "之前": "sequence",
+      "之后": "sequence",
+      "互相矛盾": "conflict",
+      "什么叫": "definition",
+      "什么日期": "time_when",
+      "什么时候": "time_when",
+      "什么时间": "time_when",
+      "优先": "preference",
+      "位置": "place",
+      "何处": "place",
+      "何日": "time_when",
+      "何时": "time_when",
+      "作用": "role",
+      "信息": "information",
+      "倾向": "preference",
+      "倾向于": "preference",
+      "偏好": "preference",
+      "做法": "approach",
+      "先后": "sequence",
+      "兜底": "fallback",
+      "共几天": "duration",
+      "具体": "accuracy",
+      "内容": "information",
+      "写明": "accuracy",
+      "冲突": "conflict",
+      "准则": "rule",
+      "准确": "accuracy",
+      "几号": "time_when",
+      "几时": "time_when",
+      "几月几": "time_when",
+      "几月几号": "time_when",
+      "几点": "time_when",
+      "分期": "time_phase",
+      "初次": "sequence",
+      "到期": "time_deadline",
+      "制度": "rule",
+      "办法": "approach",
+      "区别": "comparison",
+      "历时": "duration",
+      "原因": "reason",
+      "原文": "accuracy",
+      "原话": "accuracy",
+      "只字不提": "mention",
+      "后备": "fallback",
+      "含义": "definition",
+      "周期": "time_phase",
+      "哪一天": "time_when",
+      "哪儿": "place",
+      "哪天": "time_when",
+      "哪里": "place",
+      "喜好": "preference",
+      "备选": "fallback",
+      "备选方案": "fallback",
+      "多久": "duration",
+      "多少天": "duration",
+      "多长时间": "duration",
+      "大纲": "summarization",
+      "如今": "present",
+      "如何实现": "approach",
+      "存放位置": "place",
+      "宁愿": "preference",
+      "定义": "definition",
+      "定位": "role",
+      "对不上": "conflict",
+      "对比": "comparison",
+      "对照": "comparison",
+      "小结": "summarization",
+      "局面": "situation",
+      "差异": "comparison",
+      "差距": "comparison",
+      "异同": "comparison",
+      "归属": "mention",
+      "归纳": "summarization",
+      "当下": "present",
+      "当前": "present",
+      "当口": "timing",
+      "必须": "demand",
+      "怎么会": "reason",
+      "怎么做的": "approach",
+      "总结": "summarization",
+      "情况": "situation",
+      "情形": "situation",
+      "意见相左": "conflict",
+      "愿意": "preference",
+      "截止": "time_deadline",
+      "截止日": "time_deadline",
+      "所在地": "place",
+      "所有者": "mention",
+      "手段": "approach",
+      "抵牾": "conflict",
+      "抵触": "conflict",
+      "担任": "role",
+      "持续": "duration",
+      "持续多久": "duration",
+      "指定": "accuracy",
+      "指定人": "mention",
+      "接着": "sequence",
+      "提到": "mention",
+      "提及": "mention",
+      "提要": "summarization",
+      "摘要": "summarization",
+      "政策": "rule",
+      "数据": "information",
+      "方式": "approach",
+      "方案": "approach",
+      "方法": "approach",
+      "日期": "time_when",
+      "时候": "timing",
+      "时刻": "timing",
+      "时期": "time_phase",
+      "时机": "timing",
+      "时间点": "time_when",
+      "时间窗": "time_phase",
+      "时限": "time_deadline",
+      "明确": "accuracy",
+      "是什么意思": "definition",
+      "更喜欢": "preference",
+      "更想": "preference",
+      "最初": "sequence",
+      "最后期限": "time_deadline",
+      "最新": "present",
+      "最迟": "time_deadline",
+      "期限": "time_deadline",
+      "条款": "rule",
+      "案例": "situation",
+      "概念": "definition",
+      "概要": "summarization",
+      "概览": "summarization",
+      "概述": "summarization",
+      "步骤": "process",
+      "比较": "comparison",
+      "汇总": "summarization",
+      "流程": "process",
+      "然后": "sequence",
+      "状况": "situation",
+      "状态": "situation",
+      "环节": "process",
+      "现在": "present",
+      "现阶段": "present",
+      "目前": "present",
+      "相互矛盾": "conflict",
+      "相比": "comparison",
+      "相较": "comparison",
+      "眼下": "present",
+      "眼下情况": "present",
+      "矛盾": "conflict",
+      "硬性要求": "demand",
+      "确切": "accuracy",
+      "程序": "process",
+      "第一": "sequence",
+      "简介": "summarization",
+      "简述": "summarization",
+      "精确": "accuracy",
+      "缘由": "reason",
+      "职能": "role",
+      "职责": "role",
+      "自相矛盾": "conflict",
+      "要求": "demand",
+      "规则": "rule",
+      "规定": "rule",
+      "角色": "role",
+      "记录": "information",
+      "论及": "mention",
+      "说法不一": "conflict",
+      "说起": "mention",
+      "说起过": "mention",
+      "谁负责": "mention",
+      "谈及": "mention",
+      "负责": "mention",
+      "负责人": "mention",
+      "资料": "information",
+      "起初": "sequence",
+      "起因": "reason",
+      "过程": "process",
+      "退路": "fallback",
+      "途径": "approach",
+      "里程碑": "time_phase",
+      "间隔": "duration",
+      "阶段": "time_phase",
+      "阶段划分": "time_phase",
+      "降级方案": "fallback",
+      "限期": "time_deadline",
+      "随后": "sequence",
+      "需求": "demand",
+      "需要": "demand",
+      "顺序": "sequence",
+      "须得": "demand",
+      "首次": "sequence"
+    },
+    "word_to_modifiers": {
+      "according to": [
+        "maybe_absent"
+      ],
+      "approach": [
+        "needs_latest"
+      ],
+      "as of now": [
+        "needs_latest"
+      ],
+      "at present": [
+        "needs_latest"
+      ],
+      "backup": [
+        "needs_latest"
+      ],
+      "backup plan": [
+        "needs_latest"
+      ],
+      "contingency": [
+        "needs_latest"
+      ],
+      "current": [
+        "needs_latest"
+      ],
+      "currently": [
+        "needs_latest"
+      ],
+      "designated": [
+        "maybe_absent"
+      ],
+      "environment id": [
+        "maybe_absent"
+      ],
+      "exact": [
+        "maybe_absent"
+      ],
+      "exact number": [
+        "maybe_absent"
+      ],
+      "exactly": [
+        "maybe_absent"
+      ],
+      "fallback": [
+        "needs_latest"
+      ],
+      "fallback plan": [
+        "needs_latest"
+      ],
+      "final decision": [
+        "maybe_absent"
+      ],
+      "function as": [
+        "maybe_absent"
+      ],
+      "hash": [
+        "maybe_absent"
+      ],
+      "how do they": [
+        "needs_latest"
+      ],
+      "how does": [
+        "needs_latest"
+      ],
+      "in charge of": [
+        "maybe_absent"
+      ],
+      "latest": [
+        "needs_latest"
+      ],
+      "means of": [
+        "needs_latest"
+      ],
+      "mechanism": [
+        "needs_latest"
+      ],
+      "mention": [
+        "maybe_absent"
+      ],
+      "mentioned": [
+        "maybe_absent"
+      ],
+      "method": [
+        "needs_latest"
+      ],
+      "name of": [
+        "maybe_absent"
+      ],
+      "names of": [
+        "maybe_absent"
+      ],
+      "note that": [
+        "maybe_absent"
+      ],
+      "now": [
+        "needs_latest"
+      ],
+      "nowadays": [
+        "needs_latest"
+      ],
+      "owner": [
+        "maybe_absent"
+      ],
+      "position": [
+        "maybe_absent"
+      ],
+      "precise": [
+        "maybe_absent"
+      ],
+      "refer to": [
+        "maybe_absent"
+      ],
+      "release build": [
+        "maybe_absent"
+      ],
+      "repository url": [
+        "maybe_absent"
+      ],
+      "responsible for": [
+        "maybe_absent"
+      ],
+      "role": [
+        "maybe_absent"
+      ],
+      "roles": [
+        "maybe_absent"
+      ],
+      "speak of": [
+        "maybe_absent"
+      ],
+      "specific": [
+        "maybe_absent"
+      ],
+      "specified": [
+        "maybe_absent"
+      ],
+      "still": [
+        "needs_latest"
+      ],
+      "strategy": [
+        "needs_latest"
+      ],
+      "the name of": [
+        "maybe_absent"
+      ],
+      "the names of": [
+        "maybe_absent"
+      ],
+      "touch on": [
+        "maybe_absent"
+      ],
+      "up-to-date": [
+        "needs_latest"
+      ],
+      "verbatim": [
+        "maybe_absent"
+      ],
+      "verified range": [
+        "maybe_absent"
+      ],
+      "version id": [
+        "maybe_absent"
+      ],
+      "way of": [
+        "needs_latest"
+      ],
+      "workaround": [
+        "needs_latest"
+      ],
+      "作用": [
+        "maybe_absent"
+      ],
+      "做法": [
+        "needs_latest"
+      ],
+      "兜底": [
+        "needs_latest"
+      ],
+      "具体": [
+        "maybe_absent"
+      ],
+      "写明": [
+        "maybe_absent"
+      ],
+      "准确": [
+        "maybe_absent"
+      ],
+      "办法": [
+        "needs_latest"
+      ],
+      "原文": [
+        "maybe_absent"
+      ],
+      "原话": [
+        "maybe_absent"
+      ],
+      "只字不提": [
+        "maybe_absent"
+      ],
+      "后备": [
+        "needs_latest"
+      ],
+      "备选": [
+        "needs_latest"
+      ],
+      "备选方案": [
+        "needs_latest"
+      ],
+      "如今": [
+        "needs_latest"
+      ],
+      "如何实现": [
+        "needs_latest"
+      ],
+      "定位": [
+        "maybe_absent"
+      ],
+      "归属": [
+        "maybe_absent"
+      ],
+      "当下": [
+        "needs_latest"
+      ],
+      "当前": [
+        "needs_latest"
+      ],
+      "怎么做的": [
+        "needs_latest"
+      ],
+      "所有者": [
+        "maybe_absent"
+      ],
+      "手段": [
+        "needs_latest"
+      ],
+      "担任": [
+        "maybe_absent"
+      ],
+      "指定": [
+        "maybe_absent"
+      ],
+      "指定人": [
+        "maybe_absent"
+      ],
+      "提到": [
+        "maybe_absent"
+      ],
+      "提及": [
+        "maybe_absent"
+      ],
+      "方式": [
+        "needs_latest"
+      ],
+      "方案": [
+        "needs_latest"
+      ],
+      "方法": [
+        "needs_latest"
+      ],
+      "明确": [
+        "maybe_absent"
+      ],
+      "最新": [
+        "needs_latest"
+      ],
+      "现在": [
+        "needs_latest"
+      ],
+      "现阶段": [
+        "needs_latest"
+      ],
+      "目前": [
+        "needs_latest"
+      ],
+      "眼下": [
+        "needs_latest"
+      ],
+      "眼下情况": [
+        "needs_latest"
+      ],
+      "确切": [
+        "maybe_absent"
+      ],
+      "精确": [
+        "maybe_absent"
+      ],
+      "职能": [
+        "maybe_absent"
+      ],
+      "职责": [
+        "maybe_absent"
+      ],
+      "角色": [
+        "maybe_absent"
+      ],
+      "论及": [
+        "maybe_absent"
+      ],
+      "说起": [
+        "maybe_absent"
+      ],
+      "说起过": [
+        "maybe_absent"
+      ],
+      "谁负责": [
+        "maybe_absent"
+      ],
+      "谈及": [
+        "maybe_absent"
+      ],
+      "负责": [
+        "maybe_absent"
+      ],
+      "负责人": [
+        "maybe_absent"
+      ],
+      "退路": [
+        "needs_latest"
+      ],
+      "途径": [
+        "needs_latest"
+      ],
+      "降级方案": [
+        "needs_latest"
+      ]
+    },
+    "concept_meta": {
+      "accuracy": {
+        "l0": "cognition",
+        "strategy": "extract_value",
+        "modifiers": [
+          "maybe_absent"
+        ],
+        "focus_only": false,
+        "weight": 2.0
+      },
+      "approach": {
+        "l0": "method",
+        "strategy": "extract_method",
+        "modifiers": [
+          "needs_latest"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "comparison": {
+        "l0": "relation",
+        "strategy": "compare",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "compound": {
+        "l0": "hop",
+        "strategy": null,
+        "modifiers": [
+          "cross_doc"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "conflict": {
+        "l0": "relation",
+        "strategy": "resolve_conflict",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "contextual_sense": {
+        "l0": "sense",
+        "strategy": "extract_definition",
+        "modifiers": [
+          "disambiguate"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "definition": {
+        "l0": "cognition",
+        "strategy": "extract_definition",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "demand": {
+        "l0": "volition",
+        "strategy": "extract_rule",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "duration": {
+        "l0": "time",
+        "strategy": "extract_date",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "fallback": {
+        "l0": "method",
+        "strategy": "extract_method",
+        "modifiers": [
+          "needs_latest"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "first_person": {
+        "l0": "person",
+        "strategy": "self_reference",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "information": {
+        "l0": "cognition",
+        "strategy": "extract_value",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "mention": {
+        "l0": "cognition",
+        "strategy": "extract_entity",
+        "modifiers": [
+          "maybe_absent"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "place": {
+        "l0": "relation",
+        "strategy": "extract_entity",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "preference": {
+        "l0": "volition",
+        "strategy": "extract_preference",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "present": {
+        "l0": "time",
+        "strategy": "extract_value",
+        "modifiers": [
+          "needs_latest"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "process": {
+        "l0": "order",
+        "strategy": "extract_process",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "reason": {
+        "l0": "cognition",
+        "strategy": "extract_reason",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "role": {
+        "l0": "relation",
+        "strategy": "extract_entity",
+        "modifiers": [
+          "maybe_absent"
+        ],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "rule": {
+        "l0": "order",
+        "strategy": "extract_rule",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "sequence": {
+        "l0": "order",
+        "strategy": "extract_sequence",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "situation": {
+        "l0": "relation",
+        "strategy": "extract_status",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "summarization": {
+        "l0": "cognition",
+        "strategy": "summarize",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "time_deadline": {
+        "l0": "time",
+        "strategy": "extract_date",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "time_phase": {
+        "l0": "time",
+        "strategy": "extract_date",
+        "modifiers": [],
+        "focus_only": true,
+        "weight": 1.0
+      },
+      "time_when": {
+        "l0": "time",
+        "strategy": "extract_date",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      },
+      "timing": {
+        "l0": "time",
+        "strategy": "extract_date",
+        "modifiers": [],
+        "focus_only": false,
+        "weight": 1.0
+      }
+    },
+    "all_groups_concepts": [
+      {
+        "id": "contextual_sense",
+        "l0": "sense",
+        "strategy": "extract_definition",
+        "modifiers": [
+          "disambiguate"
+        ],
+        "groups": [
+          {
+            "zh": [
+              "状态",
+              "场景",
+              "边界情况",
+              "模板",
+              "条件",
+              "流程",
+              "边界",
+              "范围",
+              "基线",
+              "标准",
+              "证据",
+              "例外",
+              "限制",
+              "阈值",
+              "可追溯性",
+              "责任",
+              "归属",
+              "方面",
+              "模块"
+            ],
+            "en": [
+              "\\bgraceful degradation",
+              "\\bdegraded state",
+              "\\bgraceful fallback",
+              "\\bedge case",
+              "\\bstatus",
+              "\\bscenario",
+              "\\bcorner",
+              "\\btemplate",
+              "\\bcondition",
+              "\\bworkflow",
+              "\\bboundary",
+              "\\bscope",
+              "\\bbaseline",
+              "\\bcriteria",
+              "\\bevidence",
+              "\\bexception",
+              "\\blimit",
+              "\\bthreshold",
+              "\\btraceability",
+              "\\bresponsibility",
+              "\\bownership",
+              "\\baspect",
+              "\\bmodule"
+            ]
+          },
+          {
+            "zh": [
+              "期间",
+              "情况下",
+              "背景下",
+              "关于",
+              "考虑到",
+              "阶段"
+            ],
+            "en": [
+              "\\bduring\\b",
+              "\\bin the context of\\b",
+              "\\bunder the\\b",
+              "\\bregarding\\b",
+              "\\bconsidering\\b",
+              "\\bin the [\\w\\s:/-]{2,50}? phase\\b"
+            ]
+          }
+        ]
+      }
+    ],
+    "syntax_rules": [
+      {
+        "id": "zh_first_person",
+        "kind": "",
+        "points_to": [
+          "person",
+          "first_person"
+        ],
+        "short_circuit": false,
+        "any": [
+          "我",
+          "咱",
+          "俺",
+          "本人",
+          "我的",
+          "我们的"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "zh_date_format",
+        "kind": "",
+        "points_to": [
+          "time",
+          "time_when"
+        ],
+        "short_circuit": false,
+        "any": [],
+        "all": [
+          "\\d{4}\\s*年\\s*\\d{1,2}\\s*月\\s*\\d{1,2}\\s*日"
+        ],
+        "none": []
+      },
+      {
+        "id": "zh_ba_bei",
+        "kind": "",
+        "points_to": [
+          "hop",
+          "compound"
+        ],
+        "short_circuit": false,
+        "any": [
+          "把\\S{1,12}[给做拿放改删]",
+          "被\\S{1,12}[给做拿放改删]"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_first_person",
+        "kind": "person",
+        "points_to": [
+          "person",
+          "first_person"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\bI\\b",
+          "\\bmy\\b",
+          "\\bme\\b",
+          "\\bam\\s+I\\b",
+          "\\bI'm\\b",
+          "\\bI've\\b",
+          "\\bmine\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_q_when",
+        "kind": "question_word",
+        "points_to": [
+          "time",
+          "time_when"
+        ],
+        "short_circuit": true,
+        "any": [
+          "^\\s*when\\b",
+          "^\\s*by what date\\b",
+          "^\\s*by when\\b",
+          "^\\s*what date\\b",
+          "^\\s*what(?:'s| is)? the (?:date|deadline|cutoff|target date|duration)\\b",
+          "^\\s*how long\\b",
+          "^\\s*what day\\b",
+          "^\\s*how soon\\b",
+          "^\\s*how often\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_q_where",
+        "kind": "question_word",
+        "points_to": [
+          "relation",
+          "place"
+        ],
+        "short_circuit": false,
+        "any": [
+          "^\\s*where\\b",
+          "^\\s*(?:in|at|to)\\s+which\\s+(?:location|place|system|document|file|folder)\\b",
+          "\\bwhereabouts\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_q_who",
+        "kind": "question_word",
+        "points_to": [
+          "relation",
+          "role"
+        ],
+        "short_circuit": false,
+        "any": [
+          "^\\s*who(?:m|se)?\\b",
+          "\\bwho(?:m|se)?\\s+(?:is|are|was|were|will|should)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_q_why",
+        "kind": "question_word",
+        "points_to": [
+          "cognition",
+          "reason"
+        ],
+        "short_circuit": false,
+        "any": [
+          "^\\s*why\\b",
+          "\\bfor what reason\\b",
+          "\\bwhat causes?\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_q_how_many",
+        "kind": "question_word",
+        "points_to": [
+          "cognition",
+          "information"
+        ],
+        "short_circuit": false,
+        "any": [
+          "^\\s*how (?:many|much)\\b",
+          "\\bwhat (?:number|count|amount)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_q_how",
+        "kind": "question_word",
+        "points_to": [
+          "method",
+          "approach"
+        ],
+        "short_circuit": false,
+        "any": [
+          "^\\s*how\\b(?!\\s+(?:many|much|long|often|soon|come))\\b",
+          "^\\s*in what way\\b",
+          "^\\s*by what means\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_date_format_inline",
+        "kind": "format",
+        "points_to": [
+          "time",
+          "time_when"
+        ],
+        "short_circuit": true,
+        "any": [],
+        "all": [
+          "\\(\\s*yyyy-mm-dd(?:\\s+hh:mm)?\\s*\\)(?!\\s*[?.!]?\\s*$)"
+        ],
+        "none": []
+      },
+      {
+        "id": "en_date_format_trailing",
+        "kind": "format",
+        "points_to": [
+          "hop",
+          "compound"
+        ],
+        "short_circuit": false,
+        "any": [],
+        "all": [
+          "\\(\\s*yyyy-mm-dd(?:\\s+hh:mm)?\\s*\\)\\s*[?.!]?\\s*$"
+        ],
+        "none": []
+      },
+      {
+        "id": "en_constraint_universal",
+        "kind": "constraint",
+        "points_to": [
+          "cognition",
+          "mention"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:each|every|all|any|both|entire|whole|every single)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_constraint_exact",
+        "kind": "constraint",
+        "points_to": [
+          "cognition",
+          "accuracy"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:exact|exactly|precise|precisely|specific|specifically|explicitly|verbatim|literally)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_constraint_source",
+        "kind": "constraint",
+        "points_to": [
+          "cognition",
+          "accuracy"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:according to|as per|per the|per)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_constraint_exclusion",
+        "kind": "constraint",
+        "points_to": [
+          "cognition",
+          "mention"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:without|except|excluding|other than|apart from|rather than|instead of)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_comparison",
+        "kind": "comparison",
+        "points_to": [
+          "relation",
+          "comparison"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:more|less|fewer|greater|higher|lower|better|worse|earlier|later|longer|shorter)\\s+than\\b",
+          "\\bas\\s+\\w+\\s+as\\b",
+          "\\bthe\\s+(?:most|least|best|worst|highest|lowest|first|last)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_sequence",
+        "kind": "sequence",
+        "points_to": [
+          "order",
+          "sequence"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:first|second|third|fourth|fifth|last|final|next|subsequent|prior|previous|initial|preceding|following)\\b"
+        ],
+        "all": [],
+        "none": []
+      },
+      {
+        "id": "en_modality_requirement",
+        "kind": "modality",
+        "points_to": [
+          "volition",
+          "demand"
+        ],
+        "short_circuit": false,
+        "any": [
+          "\\b(?:should|must|shall|need to|needs to|required to|have to|has to|ought to|expected to|mandated)\\b"
+        ],
+        "all": [],
+        "none": []
+      }
+    ],
+    "struct_weight": 3.0,
+    "l0_priority": {
+      "person": 0,
+      "sense": 1,
+      "time": 2,
+      "cognition": 3,
+      "relation": 4,
+      "volition": 5,
+      "order": 6,
+      "method": 7,
+      "hop": 8
+    },
+    "conflicts": {},
+    "ambiguous_terms": [
+      "\\bgraceful degradation",
+      "\\bdegraded state",
+      "\\bgraceful fallback",
+      "\\bedge case",
+      "\\bstatus",
+      "\\bscenario",
+      "\\bcorner",
+      "\\btemplate",
+      "\\bcondition",
+      "\\bworkflow",
+      "\\bboundary",
+      "\\bscope",
+      "\\bbaseline",
+      "\\bcriteria",
+      "\\bevidence",
+      "\\bexception",
+      "\\blimit",
+      "\\bthreshold",
+      "\\btraceability",
+      "\\bresponsibility",
+      "\\bownership",
+      "\\baspect",
+      "\\bmodule"
+    ],
+    "attr_min": 2.0,
+    "focus_weight": 2.0,
+    "person_boost": 1.6
+  }
+}

@@ -29,6 +29,7 @@ import { defineTool } from "@deepseek-ai/dsh-tools";
 // 筛选员（分身子智能体判断层）：工具链路输入侧去噪。
 // 2026-10-31 集合思维改造后，工具链路改用 screenWithLlm 做断言判定（evidence 分级只留作降级兜底）。
 import { screenByHeuristics, screenWithLlm, rejudgeWithLlm, DEFAULT_CONF_FLOOR } from "./team/screener.js";
+import { parsePassageAnchor, absolutize } from "./datecalc.js";
 
 const execFileP = promisify(execFile);
 
@@ -60,6 +61,30 @@ const NS = "corpusSearch";
 
 /** 从会话日志取最后一条真实用户消息（跳过 runtime-context / 插件 / 系统注入块）。
  *  断言判定必须知道「问题问的是什么」——只拿检索词判不了谓词是否被断言。 */
+// ─────────────────────────────────────────────────────────────────────────────
+// 相对时间就地换算（2026-11-06）
+//
+// 动机：148 道 temporal 题里 76% 调了 linghun_math_analyze，调过的正确率 95.5%，
+// 没调的只有 50.0%。但 DSH 的 GenerateOptions 采样只有 temperature/maxTokens/stop，
+// 没有 tool_choice；插件也只暴露 tools.register / systemPrompt.section|context /
+// settings.register，没有回复前拦截钩子——「强制模型调工具」这条路走不通。
+//
+// 换思路：corpus_search 是 100% 被调用的（不调用就没有证据可答），
+// 就在它的返回里把相对时间直接换算成绝对日期。模型不必调工具，也不必心算。
+//
+// 锚点固定为该条消息自身的 timestamp，不跨消息推断。
+// 这正是 Heal/temporal_22 答错的原因：模型抓了同阶段更早的一条消息当锚点，
+// 工具忠实执行了错误输入算出 07-30，而金标是 08-06。
+// ─────────────────────────────────────────────────────────────────────────────
+
+// 时间换算统一走 datecalc.js（2026-11-22 集成）。
+// 此前这里手写过一套 5 类模式，能力弱于 dsh-date-calc 的 date_calc 工具（9 类 + deadline 语境），
+// 两套并存等于同一件事有两个真相源。现在只留 datecalc.js 一份：
+//   · 渲染侧（下面 fmt 里）用 absolutize 把槽位值里的相对时间换成绝对日期；
+//   · 检索侧（execute 里）用 dateWindow 把问题里的日期线索算成时间窗，交给 corpus_search.py 过滤。
+// 锚点固定为该条消息自身的 timestamp，不跨消息推断——Heal/temporal_22 就是抓了同阶段更早的
+// 一条消息当锚点，工具忠实执行了错误输入算出 07-30，而金标是 08-06。
+
 function collectLastUserQuery(session) {
   const events =
     typeof session?.snapshotEvents === "function"
@@ -168,7 +193,20 @@ export default {
           "· 两者不消耗检索账本。inspect 返回的是筛选员的工作记录，不是语料原文——把多条记录拼成答案，等于用审计记录充当证据。\n" +
           "· query 与 inspect 互斥。\n" +
           "\n" +
-          "query 传最能代表目标事件/实体的关键词（可含多个词），k 可选（默认 5，最大 10）。",
+          "query 传最能代表目标事件/实体的关键词（可含多个词），k 可选（默认 5，最大 10）。\n" +
+          "\n" +
+          "时间窗（date_from / date_to，可选）：问题问的是「某天/某段时间发生了什么」时，把日期线索算成\n" +
+          "YYYY-MM-DD 传进来，检索会先按消息时间戳硬过滤，再取满 k 条——这样捞到的是那段时间里的消息，\n" +
+          "而不是「措辞最像但时间不对」的消息。实测同一句关键词不开窗时 top5 全是别的日期的无关消息，\n" +
+          "开了窗金标直接排第一。被窗口滤掉多少条会写在 date_window.skipped 里，全滤空了就据此放宽窗口，\n" +
+          "不要以为语料没有。不传就不过滤（默认行为不变）。\n" +
+          "\n" +
+          "实体过滤（author / role / topic，可选）：语料里作者、角色、主题都是硬字段，不是从正文猜的——" +
+          "12 个作者、7 个角色，且作者↔角色严格一对一。问题问「谁说的 / 谁确认的 / 某角色怎么表态」时，" +
+          "直接传 author 或 role 把别人整个排掉，比换关键词有效得多：实测同一句关键词只加 author=User_2，" +
+          "金标就从「top5 全错」变成「排第 1」，跳掉 35 条高分无关候选。\n" +
+          "不知道有哪些值就传 list_entities=true 先看清单（不检索、不记账）。\n" +
+          "三个维度是 AND 关系，可以和 date_from/date_to 叠用。",
         parameters: {
           query: {
             type: "string",
@@ -178,6 +216,30 @@ export default {
           k: {
             type: "number",
             description: "返回条数，默认 5，最大 10",
+          },
+          date_from: {
+            type: "string",
+            description: "时间窗起（YYYY-MM-DD，含）。问题带日期线索时传入，先按时间硬过滤再取 top-k",
+          },
+          date_to: {
+            type: "string",
+            description: "时间窗止（YYYY-MM-DD，含）。只给 date_from 表示「该日之后」，只给 date_to 表示「该日之前」",
+          },
+          author: {
+            type: "string",
+            description: "实体过滤：只要该作者的消息（如 User_2）。作者与角色一对一，传作者等于锁定一个角色",
+          },
+          role: {
+            type: "string",
+            description: "实体过滤：只要该角色的消息（如 Compliance Officer）。与 author 二选一即可",
+          },
+          topic: {
+            type: "string",
+            description: "实体过滤：只要该主题的消息（如 Monitoring and Internal Audit）",
+          },
+          list_entities: {
+            type: "boolean",
+            description: "true 时只返回语料的实体清单（作者/角色/主题及消息数），不做检索、不记账",
           },
         },
         output: {
@@ -221,10 +283,43 @@ export default {
               phase_resolution: { type: "json" },
               /** 阶段锚：该阶段内部实际内容（top / entity_hits） */
               phase_scope: { type: "json" },
+              /** 决策链：按 (阶段, 决策类别) 分桶，桶内时间升序（corpus_search 五路证据之一） */
+              decision_chain: { type: "json" },
+              /** 关注点变化：同一实体在语料中的表述漂移（阶段推错时的兜底路） */
+              changed_focus: { type: "json" },
+              /** 回复上下文：命中条目的前后文（谁在回谁） */
+              reply_context: { type: "json" },
+              /** 时间窗过滤结果：{ from, to, skipped, note } */
+              date_window: { type: "json" },
+              /** 实体过滤结果：{ author, role, topic, skipped, note } */
+              entity_filter: { type: "json" },
+              /** 实体清单（仅 list_entities=true 时） */
+              authors: { type: "json" },
+              roles: { type: "json" },
+              topics: { type: "json" },
+              mode: { type: "string" },
             },
           },
           render: (_args, value) => {
             if (!value.ok) return [{ type: "text", text: `语料检索失败：${value.error || "未知"}` }];
+            if (value.mode === "list_entities") {
+              const line = (arr, label, extra) =>
+                `${label}（${arr.length}）：\n` +
+                arr.map((x) => `· ${x.name}｜${x.msgs} 条${extra ? extra(x) : ""}`).join("\n");
+              return [
+                {
+                  type: "text",
+                  text:
+                    "语料实体清单（硬字段，可直接传给 author / role / topic 做过滤）：\n\n" +
+                    line(value.authors, "作者", (x) => `｜角色 ${x.role}`) +
+                    "\n\n" +
+                    line(value.roles, "角色", (x) => `｜作者 ${x.authors.join("、")}`) +
+                    "\n\n" +
+                    line(value.topics, "主题") +
+                    "\n\n（作者与角色严格一对一，所以传 author 等于同时锁定了角色。不消耗检索账本。）",
+                },
+              ];
+            }
             // 检查权返回（2026-10-31 二次）：检查的是「筛选员的工作」，不是「这条到底说了什么」。
             // 默认只回判定依据，不摊原文——给了原文，检查权就变成第二条检索通道。
             if (value.inspected) {
@@ -307,11 +402,16 @@ export default {
               ];
             }
             if (value.no_candidates) {
+              const w0 = value.date_window;
+              const w0Line = w0
+                ? `\n时间窗 ${w0.from || "…"}~${w0.to || "…"} 已生效，过滤掉 ${w0.skipped} 条高分候选——` +
+                  `**这不等于语料里没有**：可能是窗口卡窄了，放宽 date_from/date_to 重搜一次。`
+                : "";
               return [
                 {
                   type: "text",
                   text:
-                    `语料检索（${value.query}）未找到候选。A 集 0 条 / M 集 0 条。` +
+                    `语料检索（${value.query}）未找到候选。A 集 0 条 / M 集 0 条。` + w0Line +
                     (value._s
                       ? `\nS 账本：本会话已检索 ${value._s.count} 次，累计 A 集命中 ${value._s.aTotal} 条，连续 ${value._s.emptyStreak} 次 A 集为空。`
                       : "") +
@@ -334,12 +434,22 @@ export default {
             if (mMention) mParts.push(`仅提及 ${mMention}`);
             if (mWeak) mParts.push(`弱断言 ${mWeak}`);
             const judgeNote = value.judgeBy === "llm" ? "" : "（判据降级：evidence 词面分级）";
+            const win = value.date_window;
+            const winLine = win
+              ? `\n时间窗 ${win.from || "…"}~${win.to || "…"}：${win.note}（返回的都是窗口内的消息）`
+              : "";
+            const ef = value.entity_filter;
+            const entLine = ef
+              ? `\n实体过滤：${ef.note}（返回的都是该实体范围内的消息）`
+              : "";
             const head =
               `语料检索（${value.query}）命中 ${hits.length} 条。` +
               `直接断言 ${aSet.length} 条 / 线索 ${mSet.length} 条` +
               (mParts.length ? `（线索词面分布：${mParts.join("、")}）` : "") +
               judgeNote +
-              "。";
+              "。" +
+              winLine +
+              entLine;
             const fmt = (h) => {
               const bits = [`[${h.rank}] ${h.msg_node}`, `score=${h.score}`, `evidence=${h.evidence}`];
               if (h.phase_anchor && h.phase_anchor !== "no_phase_in_query") bits.push(`phase=${h.phase_anchor}`);
@@ -351,7 +461,10 @@ export default {
               }
               // 填空结果（2026-10-31 五次）：判 yes 的条目必须带上「槽位 = 值」这一行。
               // 收口者只看这行就能复核筛选员有没有把两个命题的碎片拼起来，不必去读原文。
-              if (h.filled) bits.push(`filled: ${h.filled}`);
+              // 2026-11-06：值若是相对时间（tomorrow / by Friday / EOD），就地按本条消息
+              // 自身的 timestamp 换算成绝对日期。模型不必再调 linghun_math_analyze，
+              // 也不可能选错锚点消息。
+              if (h.filled) bits.push(`filled: ${absolutize(h.filled, parsePassageAnchor(h.passage))}`);
               // whatItSays 只留在工具返回值里供事后审计，不渲染进上下文——
               // 它是「筛选员为什么拦下这条」的凭据，不是给收口者的参考材料。
               return `${bits.join(" ")}\n${h.passage}`;
@@ -452,6 +565,15 @@ export default {
         },
         isConcurrencySafe: () => true,
         async execute(args) {
+          // 实体清单（2026-11-22）：不检索、不记账、不占 A/M 归集——只是把语料里
+          // 可用的硬字段值摊出来，让模型知道 author/role/topic 该传什么。
+          if (args?.list_entities === true) {
+            const { stdout } = await execFileP("python3", [CORPUS_SEARCH_PY, "--list-entities"], {
+              timeout: 180_000,
+              maxBuffer: 8 * 1024 * 1024,
+            });
+            return JSON.parse(stdout);
+          }
           const inspect = String(args?.inspect ?? "").trim();
           const query = String(args?.query ?? "").trim();
           const promote = args?.promote === true;
@@ -627,6 +749,21 @@ export default {
             const k = Math.min(Math.max(Number(args?.k) || config.corpusSearch.defaultK, 1), 10);
             const pyArgs = [CORPUS_SEARCH_PY, "--q", query, "--k", String(k)];
             if (gate) pyArgs.push("--gate");
+            // 时间窗（2026-11-22 集成）：给了就交给 python 端按消息时间戳硬过滤。
+            // 只认 YYYY-MM-DD，别的写法一律不传——宁可不过滤，也不拿错的窗口把证据滤掉。
+            const isoDay = (v) => {
+              const m = String(v ?? "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+              return m ? m[0] : "";
+            };
+            const dFrom = isoDay(args?.date_from);
+            const dTo = isoDay(args?.date_to);
+            if (dFrom) pyArgs.push("--date-from", dFrom);
+            if (dTo) pyArgs.push("--date-to", dTo);
+            // 实体过滤（2026-11-22）：作者/角色/主题都是语料硬字段，按值精确过滤。
+            const ent = (v) => String(v ?? "").trim();
+            if (ent(args?.author)) pyArgs.push("--author", ent(args.author));
+            if (ent(args?.role)) pyArgs.push("--role", ent(args.role));
+            if (ent(args?.topic)) pyArgs.push("--topic", ent(args.topic));
             const { stdout } = await execFileP("python3", pyArgs, {
               timeout: 180_000,
               maxBuffer: 8 * 1024 * 1024,
@@ -700,6 +837,97 @@ export default {
             () => {},
           );
           return run;
+        },
+      })
+    );
+
+    // ── corpus_trace：沿 reply_to 链走（2026-11-22）──────────────────────────
+    // 关系结构化查的入口。corpus_search 负责「按词找消息」，它负责「按边找消息」——
+    // 两件事不能混：链上的消息往往和问题措辞毫无重合，BM25 永远捞不到。
+    // 不消耗检索账本（这不是检索，是走一条已知的边），也不改 A/M 归集。
+    ctx.tools.register(
+      defineTool({
+        name: "corpus_trace",
+        description:
+          "沿回复链走（关系查询）：给一条消息的 msg_node，沿 reply_to 边向上找源头、向下找结论。\n" +
+          "\n" +
+          "什么时候用：corpus_search 捞到的条目处在链中间，问题问的却是「最初怎么定的」「最后确认成什么」；" +
+          "或者条目里出现 reply_to 指向一条你手上没有的消息。这类消息往往和问题措辞毫无重合，" +
+          "BM25 换多少关键词都捞不到——但沿着边一步就到。\n" +
+          "\n" +
+          "语料实测：最大回复深度 46 层，深度 ≥3 的消息占 51%。所以「一跳邻居」远远不够，" +
+          "方向选对了能直接看到源头和末端。\n" +
+          "\n" +
+          "返回值里 step 为负是上游（被回复的），为正下游（回复它的）；" +
+          "cross_project=true 表示这条是跨项目回复——它回的是另一个项目的消息，纯语义检索不可能发现这种边；" +
+          "phase_shift / speaker_shift 标出链上换阶段、换说话人的位置，那是结论容易翻转的地方。\n" +
+          "\n" +
+          "不消耗检索账本。",
+        parameters: {
+          msg_node: {
+            type: "string",
+            required: true,
+            description: "起始消息的 msg_node（如 Msg_10153），从 corpus_search 的返回里取",
+          },
+          direction: {
+            type: "string",
+            description: "up=只向上找源头，down=只向下找结论，both=两头都走（默认）",
+          },
+          depth: {
+            type: "number",
+            description: "最多走几层，默认 5，上限 20",
+          },
+        },
+        output: {
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              ok: { type: "boolean" },
+              start: { type: "string" },
+              anchor: { type: "json" },
+              up: { type: "json" },
+              down: { type: "json" },
+              branches: { type: "json" },
+              note: { type: "string" },
+              error: { type: "string" },
+            },
+          },
+          render: (_args, value) => {
+            if (!value.ok) return [{ type: "text", text: `链追踪失败：${value.error || "未知"}` }];
+            const fmt = (r) => {
+              const bits = [`[${r.step > 0 ? "+" : ""}${r.step}] ${r.msg_node}`, r.timestamp, r.author];
+              if (r.role) bits.push(`(${r.role})`);
+              if (r.stance && r.stance !== "statement") bits.push(`stance=${r.stance}`);
+              if (r.decision_type && r.decision_type !== "original") bits.push(`decision=${r.decision_type}`);
+              if (r.cross_project) bits.push("**cross_project**");
+              if (r.phase_shift) bits.push(`phase: ${r.phase_shift}`);
+              if (r.speaker_shift) bits.push(`speaker: ${r.speaker_shift}`);
+              return `${bits.join(" ")}\n${r.text || ""}`;
+            };
+            const a = value.anchor;
+            const parts = [
+              `链追踪（起点 ${value.start}）`,
+              a ? `起点本身：[0] ${a.msg_node} ${a.timestamp} ${a.author}${a.role ? ` (${a.role})` : ""}\n${a.text || ""}` : "",
+            ];
+            if (value.up?.length) parts.push(`── 上游（这条在回复谁，一路追到源头）──\n${value.up.map(fmt).join("\n---\n")}`);
+            else parts.push("── 上游：没有更早的消息，这就是链的源头 ──");
+            if (value.down?.length) parts.push(`── 下游（谁回复了它，主链一路追到末端）──\n${value.down.map(fmt).join("\n---\n")}`);
+            else parts.push("── 下游：没有后续回复，这就是链的末端 ──");
+            if (value.branches?.length) parts.push(`── 旁支（同层其它回复）──\n${value.branches.map(fmt).join("\n---\n")}`);
+            if (value.note) parts.push(`（${value.note}）`);
+            return [{ type: "text", text: parts.filter(Boolean).join("\n\n") }];
+          },
+        },
+        isConcurrencySafe: () => true,
+        async execute(args) {
+          const node = String(args?.msg_node ?? "").trim();
+          if (!node) throw new Error("corpus_trace: msg_node 必填");
+          const dir = String(args?.direction ?? "both").trim().toLowerCase();
+          const depth = Math.min(Math.max(Number(args?.depth) || 5, 1), 20);
+          const pyArgs = [CORPUS_SEARCH_PY, "--trace-node", node, "--trace-dir", dir, "--trace-depth", String(depth)];
+          const { stdout } = await execFileP("python3", pyArgs, { timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });
+          return JSON.parse(stdout);
         },
       })
     );

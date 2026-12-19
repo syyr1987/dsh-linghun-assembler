@@ -1,0 +1,5 @@
+*.bak
+*.bak_*
+*.orig
+.backup_*/
+.backup_*

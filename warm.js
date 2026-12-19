@@ -8,7 +8,7 @@
  * confidence 缺省视为 medium；wrong=已翻转事实（注入排除）；low 渲染带【低置信·需验证】。
  * loadWorkspaceDocs 是 assembler 特有的领域库扫描（候选源扩展，非海马体记忆巩固核心），保留本地。
  */
-export { parseWarm, renderWarmEntries } from "../dsh-hippocampus/index.js";
+export { parseWarm, renderWarmEntries } from "./vendor/hippocampus.js";
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, extname } from "node:path";

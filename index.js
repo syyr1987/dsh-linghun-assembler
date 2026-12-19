@@ -39,9 +39,44 @@ import {
   renderScreened,
   DEFAULT_CONF_FLOOR,
 } from "./team/screener.js";
+// 集合判定器（2026-11-06）：筛选员只归类，不直接跟主智能体说话；
+// 判定器按 A⊇Q / 部分覆盖 / A∩Q=∅ 三档分支，发不同形态的语料。
+// 为什么：11-06 中午实测，统一形态的语料 + 指令约束，抵不过语料层的暗示——
+// 错题救回 31.9%，对题崩掉 17.6%。约束要下沉到语料层。默认关，开了才走分支。
+import { extractQSlots, computeSets, decideSets, renderBySets } from "./team/judge.js";
+// Q 生成器（2026-11-06）：字典层给出的稳定槽位，替代 extractQSlots 的 LLM 现拆。
+// 为什么必须换：LLM 每轮现拆槽名（"截止日期"/"deadline"/"日期"），同一条问题两次
+// 拆法可能不同，A 和 Q 两边对不上，A ⊇ Q 算不起来；而且每题多一次 LLM 调用。
+// 字典给的槽名是 strategy（extract_date 等 11 种），稳定、零成本、可复现。
+import { fileURLToPath } from "node:url";
+import { getQInterface, buildQ } from "./team/qbuild.js";
 // 动作决策（CAAP π_dec，2026-10-30）：组装前先判定本轮该采取哪种动作（六选一），
 // 产出决策记录注入素材包尾部，供主模型按动作组织回答。实证 BOC 16.17 → 18.17。
 import { decideActionWithLlm, renderActionNote } from "./team/action.js";
+// 把握探针（外挂元认知，2026-12-07）：none 档直连读 logprob，区分「确定没有」和「没读出来」。
+// 宿主 llm 服务不暴露 logprobs，采样替代误差太大（n=3 全一致下界仅 0.438），只能自己直连。
+import { probeConfidence } from "./team/confidence.js";
+/**
+ * Q 字典的懒加载（2026-11-06）。
+ *
+ * 为什么懒加载：字典是 24.9KB 的 JSON，插件启动时不需要它；
+ * 而且字典文件缺失/损坏不该让整个插件起不来——Q 建不出来只是退回 LLM 拆槽。
+ * 只试一次（_qctxTried），失败后不反复读盘。
+ */
+let _qctx;
+let _qctxTried = false;
+function qCtx() {
+  if (_qctxTried) return _qctx;
+  _qctxTried = true;
+  try {
+    _qctx = getQInterface(fileURLToPath(new URL("./team/router_dict_v4.json", import.meta.url)));
+  } catch (err) {
+    console.warn(`[linghun-assembler] Q 字典加载失败，退回 LLM 拆槽: ${err?.message ?? err}`);
+    _qctx = null;
+  }
+  return _qctx;
+}
+
 import {
   teamDir,
   ensureDomainDirs,
@@ -162,6 +197,16 @@ const Config = z.object({
     judge: z.object({
       /** 用 LLM 判官（默认 false = 代码启发式，零额外 LLM 成本）。 */
       llm: z.boolean().default(false),
+      /** 集合判定器（2026-11-06）：筛选员归完 A/M 后由它做唯一出口，按判定分支发语料。
+       *  true=走分支（answer 只发 A 集 / partial 发已填+缺槽 / none 发固定空语料文本）；
+       *  false=旧口径（A 集 + M 集全给 + 标注）。
+       *  默认关——开了语料形态就变，跑批结果不可比，要对照必须单独跑一臂。
+       *  ⚠️ 必须和 llm 待在同一个 judge 对象里：同名 key 后者覆盖前者，
+       *  之前拆成两个 judge 对象时，这个对象把带 llm 的那个整个盖掉了。 */
+      enabled: z.boolean().default(false),
+      /** Q 从哪来：dict=字典层 buildQ（默认，零成本、槽名稳定）；llm=旧的现拆（供对照）。
+       *  只在 enabled=true 时生效——关着时筛选员和出口都走旧口径，跑批才可比。 */
+      qSource: z.union([z.const("dict"), z.const("llm")]).default("dict"),
     }).default({}),
     archivist: z.object({
       /** deep 模式启用史官时序组织（LLM，把 warm/episodic/journal 组织成来龙去脉）。 */
@@ -190,6 +235,12 @@ const Config = z.object({
       floor: z.number().default(DEFAULT_CONF_FLOOR),
       /** 单轮送判上限：候选超过此数只判前 N 条（成本保护，按 BM25 分数序）。 */
       maxJudge: z.number().default(30),
+      /** 把 Q 清单注入筛选员提示词（默认 false，2026-11-07 主人定）。
+       *  默认不注入：字典的定位是替代筛选员判「问什么」，筛选员会被近似语料诱导
+       *  （R-E21~22：+5hn → 77.8%）。注入清单等于让它按答案抄，A ⊇ Q 判成了也分不清
+       *  是字典判对了还是筛选员顺着清单编的，字典的能力测不出来。
+       *  开它只为「槽名不稳时兜底」，不是测字典。 */
+      qHint: z.boolean().default(false),
     }).default({}),
     feedback: z.object({
       /** 启发式反馈采集：下一轮消息与素材包关键词重叠度 → 命中/未命中（被判定→校准）。 */
@@ -228,6 +279,40 @@ const Config = z.object({
        *  理由：BOC 三题对照，候选正文注入组 17.50 < 不注入组 18.17/18.50（D3/D4 被长文档盖掉）；
        *  决策要的是"看宽"（跨时间反复），正文要的是"看准"（主模型按需检索原文）。 */
       decisionOnly: z.boolean().default(true),
+    }).default({}),
+    /** 把握探针（外挂元认知，2026-12-07）。
+     *
+     *  做什么：集合判定出 none（一条断言都没判出来）时，直连模型读一次 logprob，
+     *  区分「确定材料里没有」和「我没读出来」。把握低就扩检索重判一次。
+     *
+     *  为什么必须直连：宿主 llm 服务不暴露 logprobs（GenerateOptions/StreamChunk 均无该字段）；
+     *  采样替代也不成立（n=3 全一致的真实把握下界仅 0.438，判 0.90 阈值得采 50 次）。
+     *
+     *  为什么默认关：开了会在 none 档多一次调用、低把握时多一轮检索+筛选。
+     *  不配置 baseURL/apiKey 时探针返回 null，整段逻辑自动跳过，既有行为一字不变。
+     *
+     *  实证（DECISIONS 28，Finance 49 道材料审计后干净样本）：
+     *    P(有)>=0.90 的 39 道判断 100% 正确；P(有)<0.90 的 10 道首轮仅 50%，
+     *    扩 top-25 重判后 9/10 正确。合计 89.8%→98.0%，零倒退，20% 触发二次检索。 */
+    confidence: z.object({
+      /** 总开关：false 则整段逻辑跳过。 */
+      enabled: z.boolean().default(false),
+      /** 直连端点（含 /v1），如 https://api.deepseek.com/v1。留空=不启用。 */
+      baseURL: z.string().default(""),
+      /** 直连凭证。留空=不启用（探针返回 null，不报错）。 */
+      apiKey: z.string().default(""),
+      /** 探针模型名，如 deepseek-chat。 */
+      model: z.string().default(""),
+      /** 把握阈值：P(有) 低于此值视为「没读出来」，触发扩检索。 */
+      threshold: z.number().default(0.9),
+      /** 扩检索的 top-k（原 k 不变，只在这里放大）。 */
+      expandTopK: z.number().default(36),
+      /** 最多重判几轮（防循环）。 */
+      maxRetry: z.number().default(1),
+      /** 探针材料上限（字符）。 */
+      materialCap: z.number().default(8000),
+      /** 单次探针超时（毫秒）。 */
+      timeoutMs: z.number().default(20000),
     }).default({}),
   }).default({}),
 }).default({});
@@ -497,6 +582,10 @@ function apply(ctx, config) {
       // 原始池混入记忆图谱重建统计等系统元数据，判官被污染后误判「无相关候选」（LoCoMo dsh 重测 idx=56）。
       let screenedText = "";
       let anchorCands = [];
+      // 把握探针要用：集合判定的结果（none 才触发探针）
+      let judgedMode = null;
+      // Q 提到块外：把握探针扩检索重判时要复用同一份槽位清单
+      let Q = null;
       if (c.team?.screener?.enabled !== false && hits.length) {
         try {
           const allCands = hits.map((e, i) => ({ id: i, block: e.block, confidence: e.confidence }));
@@ -504,10 +593,32 @@ function apply(ctx, config) {
           const maxJudge = Math.max(Number(c.team?.screener?.maxJudge) || 30, 1);
           const cands = allCands.slice(0, maxJudge);
           const floor = c.team?.screener?.floor ?? DEFAULT_CONF_FLOOR;
+          // Q：集合判定的前提，也是筛选员的槽位清单。
+          // 只在集合判定开着时算——关着就保持旧口径（筛选员自己拆槽），跑批才可比。
+          const setJudgeOn = c.team?.judge?.enabled === true;
+          if (setJudgeOn && (c.team?.judge?.qSource ?? "dict") === "dict") {
+            const qctx = qCtx();
+            if (qctx) {
+              try {
+                const built = buildQ(query, qctx);
+                if (built && built.ask && built.ask.length) Q = built;
+              } catch (err) {
+                console.warn(`[linghun-assembler] Q 生成失败，本题退回 LLM 拆槽: ${err?.message ?? err}`);
+              }
+            }
+          }
           let verdicts;
           if (c.team?.screener?.llm !== false) {
             try {
-              verdicts = await screenWithLlm(llm, lastModel, query, cands, { floor });
+              verdicts = await screenWithLlm(llm, lastModel, query, cands, {
+                floor,
+                Q,
+                qHint: c.team?.screener?.qHint === true,
+                // 集合判定开着 = 筛选员的输出直接进 A ⊇ Q 运算，中间没有收口者复核。
+                // 这时提示词必须换成「判定器」口径，不能还留着「你是语义支持、
+                // 让收口者带着信息自己判断」——那等于给筛选员留了后门（2026-11-07 主人定）。
+                mechanical: c.team?.judge?.enabled === true,
+              });
             } catch (err) {
               console.warn(`[linghun-assembler] LLM 断言判定失败，降级启发式（A 集将为空）: ${err?.message ?? err}`);
               verdicts = screenByHeuristics(query, cands, { floor });
@@ -516,6 +627,37 @@ function apply(ctx, config) {
             verdicts = screenByHeuristics(query, cands, { floor });
           }
           screenedText = renderScreened(cands, verdicts, { floor });
+          // 集合判定器（2026-11-06）：唯一出口，按判定分支发不同形态的语料。
+          // 关着就还是旧口径（A 集 + M 集全给 + 标注），保证跑批可比。
+          if (c.team?.judge?.enabled === true) {
+            try {
+              // 先只算 A/M，不拆 Q。A 为空则 A ∩ Q = ∅ 必然成立，跟 Q 无关——
+              // none 档不需要拆槽，能省掉一次 LLM 调用（2026-11-06）。
+              let sets = computeSets(cands, verdicts, []);
+              let mode = decideSets(sets);
+              if (sets.A.length) {
+                // 有断言才需要 Q，用来判 covered / partial。
+                // Q 优先用字典给的（稳定、零成本）；字典没建出来才退回 LLM 现拆。
+                const slots = Q ?? (await extractQSlots(llm, lastModel, query));
+                sets = computeSets(cands, verdicts, slots);
+                mode = decideSets(sets);
+              }
+              screenedText = renderBySets(mode, sets, { floor });
+              judgedMode = mode;
+              probe("judge-decided", {
+                mode,
+                qSource: Q ? "dict" : "llm",
+                q: sets.Q.length,
+                a: sets.A.length,
+                m: sets.M.length,
+                uncovered: sets.uncovered,
+              });
+            } catch (err) {
+              // 判定器失败 → 退回旧口径（全给+标注），不猜判定
+              console.warn(`[linghun-assembler] 集合判定失败，退回全给口径: ${err?.message ?? err}`);
+              probe("judge-failed", { err: String(err?.message ?? err).slice(0, 120) });
+            }
+          }
           // 锚点候选只取 A 集（有原文断言的条目）；M 集没有断言，不能当锚点
           const aIds = new Set(
             verdicts.filter((v) => v.assertion === "有" || v.relevant === true).map((v) => String(v.id)),
@@ -523,6 +665,114 @@ function apply(ctx, config) {
           anchorCands = cands.filter((cc) => aIds.has(String(cc.id))).map((cc) => hits[cc.id]);
         } catch (err) {
           console.warn(`[linghun-assembler] 筛选失败，保留原命中: ${err?.message ?? err}`);
+        }
+      }
+
+      // 把握探针（外挂元认知，2026-12-07）：只在集合判定出 none 时介入。
+      //
+      // 为什么只在这时：answer/partial 说明已经判出断言，读到了东西，不需要问把握。
+      // 只有 none 有两种含义而 logprob 分不开——「确定材料里没有」和「我没读出来」。
+      // 把握低 = 没读出来 → 扩检索重判一次；把握高 = 确定没有 → 保持 none。
+      // 模型自报做不到这件事（DECISIONS 27：置信度是常数，不随对错变），只能外部读 logprob。
+      // 不配置 baseURL/apiKey/model 时 probeConfidence 返回 null，整段自动跳过。
+      // 把握探针（外挂元认知，2026-12-08 重构）：只在下判断那一刻起作用。
+      //
+      // 两件事必须分开，之前绑在一起是错的：
+      //   检索侧：该搜多深、要不要再搜一轮——这是检索设置，跟 logprob 无关。
+      //   判定侧：判定说「没有」的时候，这个「没有」有多可信——这才是刹车片。
+      //
+      // 所以：先让检索按自己的策略走完（none 就扩一轮，不看 P），
+      // 最终判定仍是 none 时，才探一次 P，用它把 none 分成两档：
+      //   P 低 → 高把握说没有 → 保持 none（拒答）
+      //   P 高 → 材料里疑似有、但判不出断言 → unsure（报疑）
+      //
+      // 为什么 P 不在更早的地方参与：answer/partial 是「已经判出断言」，
+      // 不需要问把握（实测 answer 档 P 从 0.26 到 0.9997 都有，跟对错无关）；
+      // 而 none 档的 P 才有意义——它区分「确定没有」和「没读出来」。
+      if (c.team?.confidence?.enabled === true && judgedMode === "none" && hits.length) {
+        const cc = c.team.confidence;
+        try {
+          const thr = Number(cc.threshold ?? 0.9);
+          const maxRetry = Math.max(Number(cc.maxRetry ?? 1), 0);
+
+          // ── 检索侧：独立扩一轮，不看 P ──
+          if (maxRetry > 0) {
+            const k2 = Math.max(Number(cc.expandTopK ?? 36), 1);
+            const docs2 = candidateDocs.map((d) => d.block);
+            const bm252 = new BM25(docs2);
+            const idxs2 = bm252.top(searchQuery, k2, recentSafe);
+            const hits2 = idxs2
+              .map((i) => candidateDocs[i].entry)
+              .filter((e) => !SYS_META_RE.test(String(e.block ?? "")));
+            if (hits2.length > hits.length) {
+              const maxJudge2 = Math.max(Number(c.team?.screener?.maxJudge) || 30, 1);
+              const floor2 = c.team?.screener?.floor ?? DEFAULT_CONF_FLOOR;
+              const cands2 = hits2
+                .map((e, i) => ({ id: i, block: e.block, confidence: e.confidence }))
+                .slice(0, maxJudge2);
+              let verdicts2;
+              if (c.team?.screener?.llm !== false) {
+                verdicts2 = await screenWithLlm(llm, lastModel, query, cands2, {
+                  floor: floor2,
+                  Q,
+                  qHint: c.team?.screener?.qHint === true,
+                  mechanical: c.team?.judge?.enabled === true,
+                });
+              } else {
+                verdicts2 = screenByHeuristics(query, cands2, { floor: floor2 });
+              }
+              let sets2 = computeSets(cands2, verdicts2, []);
+              let mode2 = decideSets(sets2);
+              if (sets2.A.length) {
+                const slots2 = Q ?? (await extractQSlots(llm, lastModel, query));
+                sets2 = computeSets(cands2, verdicts2, slots2);
+                mode2 = decideSets(sets2);
+              }
+              probe("confidence-retried", { k2, mode2, a: sets2.A.length, m: sets2.M.length });
+              if (mode2 !== "none") {
+                hits = hits2;
+                screenedText = renderBySets(mode2, sets2, { floor: floor2 });
+                judgedMode = mode2;
+                const aIds2 = new Set(
+                  verdicts2
+                    .filter((v) => v.assertion === "有" || v.relevant === true)
+                    .map((v) => String(v.id)),
+                );
+                anchorCands = cands2.filter((x) => aIds2.has(String(x.id))).map((x) => hits2[x.id]);
+              }
+            }
+          }
+
+          // ── 判定侧：最终仍是 none，探一次 P，决定拒答还是报疑 ──
+          if (judgedMode === "none") {
+            const probeP = await probeConfidence({
+              baseURL: cc.baseURL,
+              apiKey: cc.apiKey,
+              model: cc.model,
+              question: query,
+              material: renderWarmEntries(hits),
+              materialCap: cc.materialCap,
+              timeoutMs: cc.timeoutMs,
+            });
+            if (!probeP) {
+              probe("confidence-skip", { why: "未配置 baseURL/apiKey/model" });
+            } else if (!probeP.ok) {
+              probe("confidence-failed", { err: probeP.err });
+            } else {
+              probe("confidence-probed", { p: Number(probeP.p.toFixed(4)), thr, said: probeP.said });
+              if (probeP.p >= thr) {
+                judgedMode = "unsure";
+                screenedText = renderBySets("unsure", computeSets([], [], []), {});
+                probe("confidence-unsure", { p: Number(probeP.p.toFixed(4)), thr });
+              } else {
+                probe("confidence-confirmed-none", { p: Number(probeP.p.toFixed(4)), thr });
+              }
+            }
+          }
+        } catch (err) {
+          // 探针失败不改判定：拿不到把握就不猜
+          console.warn(`[linghun-assembler] 把握探针失败，保持原判定: ${err?.message ?? err}`);
+          probe("confidence-failed", { err: String(err?.message ?? err).slice(0, 120) });
         }
       }
 
