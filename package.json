@@ -1,6 +1,6 @@
 {
   "name": "dsh-linghun-assembler",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": " v0.7.0：把握探针（外挂元认知）——集合判定出 none 时直连读 logprob，区分「确定材料里没有」和「我没读出来」；把握低于阈值则扩检索（topK→expandTopK）重判一次。宿主 llm 服务不暴露 logprobs，故探针自己直连；不配置 baseURL/apiKey/model 时整段跳过，既有行为一字不变。实证（DECISIONS 28）：P>=0.90 的 39 道判断 100% 正确，P<0.90 的 10 道首轮仅 50%，扩检索重判后 9/10，合计 89.8%→98.0% 零倒退。灵魂的记忆提取侧·认知循环精简版：判官 → BM25 回忆者捞取 → 筛选器（直接断言/线索二分）→ 动作决策 → 语义锚点 → 编辑 → 书记校准五步闭环；整合语料二次检索 corpus_search。v0.6.0：时间计算集成——datecalc.js 成为唯一时间真相源（合并 dsh-date-calc 的 date_calc 能力并修掉其星期映射错一天的 bug），corpus_search 新增 date_from/date_to 时间窗（先按消息时间戳硬过滤再取 top-k，滤掉多少条写进 date_window.skipped）。v0.4.46：判空只许说空（禁「先给值再补缺失说明」）+ 槽位加状态维（已定 vs 还在谈）。",
   "type": "module",
   "main": "index.js",
