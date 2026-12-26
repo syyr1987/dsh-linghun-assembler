@@ -62,6 +62,10 @@
     "@deepseek-ai/dsh-home-paths": ">=0.1.0-rc.7 <0.5.0-0",
     "@deepseek-ai/dsh-tools": ">=0.1.0-rc.7 <0.5.0-0"
   },
+  "devDependencies": {
+    "@deepseek-ai/dsh-home-paths": ">=0.1.0-rc.7 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.7 <0.5.0-0"
+  },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "sync-vendor": "node scripts/sync-vendor.mjs"
