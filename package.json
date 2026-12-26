@@ -11,13 +11,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "compatibility": {
-      "dsh": ">=0.1.0-rc.7 <0.5.0",
-      "node": ">=20.18",
-      "profiles": [
-        "web"
-      ]
     }
   },
   "files": [
@@ -60,14 +53,14 @@
   "license": "AGPL-3.0",
   "engines": {
     "node": ">=20.18",
-    "dsh": ">=0.1.0-rc.7 <0.5.0"
+    "dsh": ">=0.1.0-rc.7 <0.5.0-0"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-home-paths": "^0.1.0-rc.7 || ^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tools": "^0.1.0-rc.7 || ^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-alpha.1"
+    "@deepseek-ai/dsh-home-paths": ">=0.1.0-rc.7 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.7 <0.5.0-0"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
